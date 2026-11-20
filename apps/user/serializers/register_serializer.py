@@ -29,9 +29,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         # auth_user.email is NOT NULL: store "no email" as an empty string.
         if "email" in attrs and attrs["email"] is None:
             attrs["email"] = ""
+        # Normalize so email lookups at login (case-insensitive) stay unambiguous.
+        if attrs.get("email"):
+            attrs["email"] = attrs["email"].strip().lower()
         email = attrs.get("email")
 
-        if email and User.objects.filter(email=email).exists():
+        if email and User.objects.filter(email__iexact=email).exists():
             raise serializers.ValidationError({"email": "El correo ya existe"})
 
         if employee_id is not None:

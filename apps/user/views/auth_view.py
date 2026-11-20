@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny,IsAuthenticated
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from django.utils.crypto import get_random_string
@@ -14,6 +15,7 @@ from datetime import timedelta
 from apps.user.serializers import RegisterSerializer, ChangePasswordSerializer
 from apps.people.models import AuthUserEmployee, EmployeeLocal
 from apps.user.models import PasswordResetToken
+from apps.user.services import otp_service
 from core.models.option import Option
 from core.exceptions import error_response
 from core.models.role_home_view import RoleHomeView
@@ -98,6 +100,27 @@ class AuthViewSet(viewsets.ViewSet):
                 code="invalid_credentials", legacy={"error": "Credenciales inválidas"},
             )
 
+        if getattr(user, "_login_via_email", False):
+            # Logins made with the email address need the second factor before any JWT.
+            if otp_service.send_code(user) == "send_failed":
+                return error_response(
+                    "No se pudo enviar el código de verificación", status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    code="otp_send_failed",
+                )
+            # "cooldown" means a still-valid code was sent moments ago; just ask for it.
+            return Response(self._challenge_payload(user))
+
+        return self._issue_tokens(request, user)
+
+    def _challenge_payload(self, user) -> dict:
+        return {
+            "two_factor_required": True,
+            "challenge": otp_service.make_challenge(user),
+            "expires_in": settings.OTP_TTL_SECONDS,
+            "resend_in": settings.OTP_RESEND_SECONDS,
+        }
+
+    def _issue_tokens(self, request, user):
         refresh = RefreshToken.for_user(user)
 
         groups = list(user.groups.values_list("name", flat=True))
@@ -118,6 +141,60 @@ class AuthViewSet(viewsets.ViewSet):
         _set_refresh_cookie(response, str(refresh))
         get_token(request._request)  # makes the CSRF middleware set the csrftoken cookie
         return response
+
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/verify')
+    def login_verify(self, request):
+
+        user_id = otp_service.read_challenge(request.data.get("challenge"))
+        code = request.data.get("code")
+        if user_id is None:
+            return error_response(
+                "La sesión de verificación expiró. Inicie sesión de nuevo.",
+                status_code=status.HTTP_401_UNAUTHORIZED, code="invalid_challenge",
+            )
+        if not code:
+            return error_response("Código requerido", code="missing_code")
+
+        result = otp_service.verify_code(user_id, code)
+        if result == "ok":
+            user = User.objects.filter(pk=user_id, is_active=True).first()
+            if user is not None:
+                return self._issue_tokens(request, user)
+            result = "expired"
+
+        messages = {
+            "invalid": ("Código incorrecto", status.HTTP_401_UNAUTHORIZED, "invalid_code"),
+            "expired": ("El código venció. Solicite uno nuevo.", status.HTTP_401_UNAUTHORIZED, "code_expired"),
+            "locked": ("Demasiados intentos. Solicite un código nuevo.", status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts"),
+            "busy": ("Intente de nuevo en unos segundos.", status.HTTP_429_TOO_MANY_REQUESTS, "busy"),
+        }
+        detail, status_code, error_code = messages[result]
+        return error_response(detail, status_code=status_code, code=error_code)
+
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/resend')
+    def login_resend(self, request):
+
+        user_id = otp_service.read_challenge(request.data.get("challenge"))
+        user = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+        if user is None or not user.email:
+            return error_response(
+                "La sesión de verificación expiró. Inicie sesión de nuevo.",
+                status_code=status.HTTP_401_UNAUTHORIZED, code="invalid_challenge",
+            )
+
+        result = otp_service.send_code(user)
+        if result == "cooldown":
+            return error_response(
+                "Espere un momento antes de solicitar otro código.",
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, code="resend_wait",
+            )
+        if result == "send_failed":
+            return error_response(
+                "No se pudo enviar el código de verificación", status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                code="otp_send_failed",
+            )
+        # New challenge: its lifetime restarts with the new code.
+        return Response(self._challenge_payload(user))
 
     @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='token/refresh')
     def refresh_token(self, request):

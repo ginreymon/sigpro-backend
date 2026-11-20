@@ -204,6 +204,24 @@ DATABASES = {
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
+# Login by username or email (username first); inherits ModelBackend, so Admin is unaffected.
+AUTHENTICATION_BACKENDS = ["apps.user.auth_backends.EmailOrUsernameBackend"]
+
+# Email 2FA (logins made with the email address). Codes live in one SQL Server cache table,
+# shared by every IIS process. Create it once with: python manage.py createcachetable django_cache_otp
+# `default` stays LocMem (only used for the Graph token); MAX_ENTRIES is high so live codes are never culled.
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "otp": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache_otp",
+        "OPTIONS": {"MAX_ENTRIES": 100000},
+    },
+}
+OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
+OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
+OTP_RESEND_SECONDS = env.int("OTP_RESEND_SECONDS", default=60)
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
