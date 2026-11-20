@@ -110,6 +110,15 @@ class AuthViewSet(viewsets.ViewSet):
             # "cooldown" means a still-valid code was sent moments ago; just ask for it.
             return Response(self._challenge_payload(user))
 
+        if user.email:
+            # Users with an email must log in with it (and the 2FA); their username cannot
+            # skip the second factor. Answered only after the password is verified, so it
+            # reveals nothing to anyone but the account owner.
+            return error_response(
+                "Este usuario debe ingresar con su correo electrónico.",
+                status_code=status.HTTP_403_FORBIDDEN, code="email_login_required",
+            )
+
         return self._issue_tokens(request, user)
 
     def _challenge_payload(self, user) -> dict:

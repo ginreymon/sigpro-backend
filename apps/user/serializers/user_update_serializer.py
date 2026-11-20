@@ -29,6 +29,12 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "username", "email", "password", "group_id", "employee_local_id", "is_active", "employee", "groups",]
 
+    def validate_username(self, value):
+        # An "@" would let a username impersonate an email at login.
+        if "@" in value:
+            raise serializers.ValidationError("El nombre de usuario no puede contener @")
+        return value
+
     def validate(self, attrs):
 
         # auth_user.email is NOT NULL: store "no email" as an empty string.

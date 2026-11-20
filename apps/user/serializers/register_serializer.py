@@ -22,6 +22,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = ["username", "email", "password", "employee_local_id", "group_id", "is_active"]
         extra_kwargs = {"password": {"write_only": True}}
 
+    def validate_username(self, value):
+        # An "@" would let a username impersonate an email at login.
+        if "@" in value:
+            raise serializers.ValidationError("El nombre de usuario no puede contener @")
+        return value
+
     def validate(self, attrs):
 
         employee_id = attrs.get("employee_local_id")
