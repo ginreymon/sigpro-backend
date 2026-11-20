@@ -218,6 +218,17 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 100000},
     },
 }
+# Social login (Google / Microsoft). Secrets come only from the environment. Microsoft reuses the
+# MICROSOFT_* tenant/client settings below; its tenant must be the company's own (not "common").
+# OAUTH_REDIRECT_BASE: public origin of this API (providers require HTTPS, except localhost).
+# OAUTH_FRONTEND_URL: where the browser returns to the Angular login page.
+GOOGLE_LOGIN_ENABLED = env.bool("GOOGLE_LOGIN_ENABLED", default=False)
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
+GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", default="")
+MICROSOFT_LOGIN_ENABLED = env.bool("MICROSOFT_LOGIN_ENABLED", default=False)
+OAUTH_REDIRECT_BASE = env("OAUTH_REDIRECT_BASE", default="")
+OAUTH_FRONTEND_URL = env("OAUTH_FRONTEND_URL", default="")
+
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
 OTP_RESEND_SECONDS = env.int("OTP_RESEND_SECONDS", default=60)

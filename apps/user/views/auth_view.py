@@ -48,15 +48,29 @@ def _enforce_csrf(request):
     SessionAuthentication().enforce_csrf(request)
 
 
-class AuthViewSet(viewsets.ViewSet):
+def _resolve_home_view(group_ids: list) -> str:
+    if not group_ids:
+        return ''
+    link = RoleHomeView.objects.filter(
+        group_id__in=group_ids, is_active=True, home_view__is_active=True
+    ).select_related('home_view').first()
+    return link.home_view.key if link else ''
 
-    def _resolve_home_view(self, group_ids: list) -> str:
-        if not group_ids:
-            return ''
-        link = RoleHomeView.objects.filter(
-            group_id__in=group_ids, is_active=True, home_view__is_active=True
-        ).select_related('home_view').first()
-        return link.home_view.key if link else ''
+
+def build_refresh_token(user) -> RefreshToken:
+    """The refresh token (with SIGPRO's claims) every kind of login hands out."""
+    refresh = RefreshToken.for_user(user)
+
+    groups = list(user.groups.values_list("name", flat=True))
+    group_ids = list(user.groups.values_list("id", flat=True))
+    refresh["username"] = user.username
+    refresh["user_id"] = user.id
+    refresh["groups"] = groups
+    refresh["home_view"] = _resolve_home_view(group_ids)
+    return refresh
+
+
+class AuthViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated], url_path='register')
     def register(self, request):
@@ -130,14 +144,7 @@ class AuthViewSet(viewsets.ViewSet):
         }
 
     def _issue_tokens(self, request, user):
-        refresh = RefreshToken.for_user(user)
-
-        groups = list(user.groups.values_list("name", flat=True))
-        group_ids = list(user.groups.values_list("id", flat=True))
-        refresh["username"] = user.username
-        refresh["user_id"] = user.id
-        refresh["groups"] = groups
-        refresh["home_view"] = self._resolve_home_view(group_ids)
+        refresh = build_refresh_token(user)
 
         # DUAL MODE: the refresh token is also returned in the body for clients that still
         # keep it in localStorage. Remove "refresh" from the body once they are migrated.
