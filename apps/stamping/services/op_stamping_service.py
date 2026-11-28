@@ -1,4 +1,5 @@
 from apps.common.repositories.op_common_repository import OPCommonRepository
+from apps.stamping.repositories.audit_record_repository import AuditRecordRepository
 from apps.stamping.repositories.op_stamping_repository import OPStampingRepository
 from apps.production.services.op_production_service import OPProductionService
 
@@ -45,4 +46,35 @@ class OPStampingService:
             for color in data.get("colorRows") or []
             for item in color.get("items") or []
         )
+
+        # Confirmed audit meters (CALANDRA registers production in meters). New
+        # keys only; [] / None when the OP has no confirmed audit.
+        audit_records = OPStampingService.confirmed_audit_records(tipo_docto, consec_docto)
+        total = OPStampingService.audited_meters_total(audit_records)
+        # Decimals are sent as JSON numbers (DRF would render them as strings).
+        data["audit_records"] = [
+            {**r, "audited_meters": None if r["audited_meters"] is None else float(r["audited_meters"])}
+            for r in audit_records
+        ]
+        data["auditedMetersTotal"] = None if total is None else float(total)
         return data
+
+    @staticmethod
+    def audited_meters_total(audit_records):
+        """Sum of the non-null audited_meters, or None when no row has meters."""
+        meters = [r["audited_meters"] for r in audit_records if r["audited_meters"] is not None]
+        return sum(meters) if meters else None
+
+    @staticmethod
+    def confirmed_audit_records(tipo_docto, consec_docto):
+        """One item per audited color of the confirmed audit block (single query)."""
+        return [
+            {
+                "color": row["color"],
+                "sku_rowids": row["sku_rowids"],
+                "ordered_quantity": row["ordered_quantity"],
+                "audited_quantity": row["audited_quantity"],
+                "audited_meters": row["audited_meters"],
+            }
+            for row in AuditRecordRepository.confirmed_color_rows(tipo_docto, consec_docto)
+        ]

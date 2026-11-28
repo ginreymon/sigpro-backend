@@ -2,11 +2,14 @@ from decimal import Decimal
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from apps.common.serializers.op_record_serializer import OpRecordSerializer, to_decimal
 from apps.stamping.models.stamping_record import StampingRecord
 from apps.stamping.models.additional_stamping_time import AdditionalStampingTime
 from apps.stamping.models.stamping_record_additional_time import StampingRecordAdditionalTime
+from apps.stamping.models.stamping_machine_type import CALANDRA_MACHINE_TYPE_ID
 from apps.stamping.repositories.op_stamping_repository import OPStampingRepository
+from apps.stamping.services.op_stamping_service import OPStampingService
 
 
 class AdditionalTimeSelectionSerializer(serializers.Serializer):
@@ -59,6 +62,12 @@ class StampingRecordSerializer(OpRecordSerializer):
         if completed <= 0:
             return
 
+        if sam is not None and sam.machine_type_id == CALANDRA_MACHINE_TYPE_ID:
+            StampingRecordSerializer._validate_within_audited_meters(
+                completed, op_type, op_number, already_counted
+            )
+            return
+
         order_detail = OPStampingRepository.get_detalle_estampacion_op_json(op_type, op_number)
 
         pending = Decimal("0")
@@ -74,6 +83,35 @@ class StampingRecordSerializer(OpRecordSerializer):
             raise ValidationError({
                 "non_field_errors": (
                     f"La cantidad ({completed}) supera lo pendiente por estampar ({pending})."
+                )
+            })
+
+    @staticmethod
+    def _validate_within_audited_meters(completed, op_type, op_number, already_counted):
+        """
+        CALANDRA stores METERS in completed_quantity. Pending meters =
+        audited meters total of the OP - meters already registered in the OP
+        (+ `already_counted`, the record's own previous value on edit).
+        """
+        process_data = OPStampingService.get_ordenes_produccion_proceso_json(op_type, op_number) or {}
+        audited_total = process_data.get("auditedMetersTotal")
+        if audited_total is None:
+            raise ValidationError({
+                "non_field_errors": (
+                    "La OP no tiene metros auditados. Audita la OP con metros "
+                    "antes de registrar producción en Calandra."
+                )
+            })
+
+        registered = StampingRecord.objects.filter(
+            op_type=op_type, op_number=op_number
+        ).aggregate(total=Sum("completed_quantity"))["total"] or Decimal("0")
+        pending = Decimal(str(audited_total)) - Decimal(str(registered)) + already_counted
+
+        if completed > pending:
+            raise ValidationError({
+                "non_field_errors": (
+                    f"Los metros ({completed}) superan los metros pendientes por registrar ({pending})."
                 )
             })
 

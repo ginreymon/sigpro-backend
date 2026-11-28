@@ -43,6 +43,7 @@ _HEADER_FIELD_ALIASES = {"status": "document_status"}
 # Se resuelve con el registro de apps para que `integration` no importe
 # `production` ni `stamping`.
 RECORD_MODELS = {1: "production.ProductionRecord", 2: "stamping.StampingRecord"}
+STAMPING_ORIGIN_ID = 2
 
 
 def record_model(origin_id: int):
@@ -167,6 +168,8 @@ def _validate_item(index: int, detail, reference: dict) -> list[str]:
     # The quantity sent is not compared with the records: they are picked up to that quantity later
     # (`_pick_records_sequentially`), so a difference never blocks the submission.
     fields = ["id", "op_rowid", "op_number", "op_type", "end_time", "tep_submission__status"]
+    if origin_id == STAMPING_ORIGIN_ID:
+        fields.append("stamping_reference_sam__machine_type_id")
     records = {
         record["id"]: record
         for record in record_model(origin_id).objects.select_for_update().filter(id__in=ids).values(*fields)
@@ -181,6 +184,19 @@ def _validate_item(index: int, detail, reference: dict) -> list[str]:
     wrong_op = sorted(i for i, r in records.items() if r["op_number"] != op_number or r["op_type"] != op_type)
     if wrong_op:
         errors.append(f"{label}: los registros {wrong_op} no son de la OP {op_type} {op_number}")
+
+    if origin_id == STAMPING_ORIGIN_ID:
+        from apps.stamping.models.stamping_machine_type import CALANDRA_MACHINE_TYPE_ID
+
+        calandra = sorted(
+            i for i, r in records.items()
+            if r["stamping_reference_sam__machine_type_id"] == CALANDRA_MACHINE_TYPE_ID
+        )
+        if calandra:
+            errors.append(
+                f"{label}: los registros {calandra} son de Calandra y están en metros; aún no existe una "
+                "conversión verificada a la cantidad base del ERP, por lo que no se pueden enviar a SIESA"
+            )
 
     open_records = sorted(i for i, r in records.items() if r["end_time"] is None)
     if open_records:

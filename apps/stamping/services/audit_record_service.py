@@ -4,13 +4,11 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from apps.production.services.op_production_service import OPProductionService
+from apps.stamping.models.stamping_machine_type import CALANDRA_MACHINE_TYPE_ID
 from apps.stamping.repositories.audit_record_repository import AuditRecordRepository
 from apps.stamping.services.op_stamping_service import OPStampingService
 
 logger = logging.getLogger(__name__)
-
-# StampingMachineType.id of CALANDRA.
-CALANDRA_MACHINE_TYPE_ID = 4
 
 
 class AuditRecordService:

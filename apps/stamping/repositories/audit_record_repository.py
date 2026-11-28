@@ -24,6 +24,18 @@ class AuditRecordRepository:
             audit_record__op_type=op_type,
         )
 
+    @classmethod
+    def confirmed_color_rows(cls, op_type, op_number) -> list:
+        """Details of the CONFIRMED (is_audited) audit block of an OP, in one query.
+        Keyed by document (type + number) like `find_by_document`."""
+        return list(
+            AuditRecordDetail.objects.filter(
+                audit_record__op_number=op_number,
+                audit_record__op_type=op_type,
+                audit_record__is_audited=True,
+            ).values('color', 'sku_rowids', 'ordered_quantity', 'audited_quantity', 'audited_meters')
+        )
+
     @staticmethod
     def create_block(*, op_number, op_rowid, op_type, total_ordered_quantity, colors, user):
         audit_record = AuditRecord.objects.create(
