@@ -22,6 +22,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = ["username", "email", "password", "employee_local_id", "group_id", "is_active"]
         extra_kwargs = {"password": {"write_only": True}}
 
+    def validate_username(self, value):
+        # An "@" would let a username impersonate an email at login.
+        if "@" in value:
+            raise serializers.ValidationError("El nombre de usuario no puede contener @")
+        return value
+
     def validate(self, attrs):
 
         employee_id = attrs.get("employee_local_id")
@@ -29,9 +35,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         # auth_user.email is NOT NULL: store "no email" as an empty string.
         if "email" in attrs and attrs["email"] is None:
             attrs["email"] = ""
+        # Normalize so email lookups at login (case-insensitive) stay unambiguous.
+        if attrs.get("email"):
+            attrs["email"] = attrs["email"].strip().lower()
         email = attrs.get("email")
 
-        if email and User.objects.filter(email=email).exists():
+        if email and User.objects.filter(email__iexact=email).exists():
             raise serializers.ValidationError({"email": "El correo ya existe"})
 
         if employee_id is not None:

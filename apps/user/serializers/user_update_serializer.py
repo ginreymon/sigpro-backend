@@ -29,11 +29,20 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "username", "email", "password", "group_id", "employee_local_id", "is_active", "employee", "groups",]
 
+    def validate_username(self, value):
+        # An "@" would let a username impersonate an email at login.
+        if "@" in value:
+            raise serializers.ValidationError("El nombre de usuario no puede contener @")
+        return value
+
     def validate(self, attrs):
 
         # auth_user.email is NOT NULL: store "no email" as an empty string.
         if "email" in attrs and attrs["email"] is None:
             attrs["email"] = ""
+        # Normalize so email lookups at login (case-insensitive) stay unambiguous.
+        if attrs.get("email"):
+            attrs["email"] = attrs["email"].strip().lower()
         email = attrs.get("email")
         group_id = attrs.get("group_id")
 
@@ -47,7 +56,7 @@ class UserUpdateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"employee_local_id": "El empleado ya tiene un usuario"})
 
         if email:
-            if User.objects.filter(email=email).exclude(id=user.id).exists():
+            if User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
                 raise serializers.ValidationError({"email": "El correo ya existe"})
 
         if group_id:

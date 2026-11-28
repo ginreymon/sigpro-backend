@@ -1,0 +1,9 @@
+{% extends "emails/base.html" %}
+{% comment %}Login verification code. Context: code (str), minutes (int).{% endcomment %}
+{% block title %}Código de verificación{% endblock %}
+{% block content %}
+  <h2 style="margin:0 0 16px 0;font-size:18px;color:#1f3a5f;">Código de verificación</h2>
+  <p style="margin:0 0 16px 0;">Use este código para completar su inicio de sesión en SIGPRO:</p>
+  <p style="margin:0 0 16px 0;font-size:32px;font-weight:bold;letter-spacing:8px;color:#1f3a5f;">{{ code }}</p>
+  <p style="margin:0;">El código vence en {{ minutes }} minuto(s). Si usted no intentó ingresar, ignore este mensaje.</p>
+{% endblock %}
