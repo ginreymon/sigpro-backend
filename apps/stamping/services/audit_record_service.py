@@ -35,6 +35,9 @@ class AuditRecordService:
         op_number = validated_data.get("op_number")
         op_rowid = validated_data.get("op_rowid")
         op_type = validated_data.get("op_type")
+        # Creating the first block stays allowed; editing an existing one is locked.
+        if AuditRecordRepository.block_exists(op_number, op_rowid, op_type):
+            AuditRecordService._ensure_unlocked(op_number, op_type)
         with transaction.atomic():
             previous_meters = AuditRecordRepository.meters_by_color(op_number, op_rowid, op_type)
             for entry in validated_data["colors"]:
@@ -45,7 +48,20 @@ class AuditRecordService:
 
     @staticmethod
     def delete_block(op_number, op_rowid, op_type) -> None:
+        AuditRecordService._ensure_unlocked(op_number, op_type)
         AuditRecordRepository.delete_block(op_number, op_rowid, op_type)
+
+    @staticmethod
+    def _ensure_unlocked(op_number, op_type) -> None:
+        """An audit can no longer be edited or deleted once the OP has stamping records."""
+        if AuditRecordRepository.op_has_stamping_records(op_number, op_type):
+            raise ValidationError(
+                {
+                    "detail": "El registro de producción de esta OP ya inició: "
+                              "la auditoría ya no se puede modificar ni eliminar.",
+                },
+                code="audit_locked",
+            )
 
     @staticmethod
     def confirm_block(op_number, op_rowid, op_type, user):

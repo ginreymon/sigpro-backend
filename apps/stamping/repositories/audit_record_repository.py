@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from apps.stamping.models.audit_record import AuditRecord
 from apps.stamping.models.audit_record_detail import AuditRecordDetail
+from apps.stamping.models.stamping_record import StampingRecord
 
 
 class AuditRecordRepository:
@@ -23,6 +24,17 @@ class AuditRecordRepository:
             audit_record__op_rowid=op_rowid,
             audit_record__op_type=op_type,
         )
+
+    @staticmethod
+    def block_exists(op_number, op_rowid, op_type) -> bool:
+        return AuditRecord.objects.filter(
+            op_number=op_number, op_rowid=op_rowid, op_type=op_type,
+        ).exists()
+
+    @staticmethod
+    def op_has_stamping_records(op_number, op_type) -> bool:
+        """True once production registration started for the OP (same document key as `find_by_document`)."""
+        return StampingRecord.objects.filter(op_number=op_number, op_type=op_type).exists()
 
     @classmethod
     def confirmed_color_rows(cls, op_type, op_number) -> list:
