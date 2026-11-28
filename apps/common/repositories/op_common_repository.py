@@ -10,5 +10,5 @@ class OPCommonRepository:
         # The SP already returns everything in camelCase; translate_keys only
         # applies the tz-aware fallback on Fecha_Creacion -> createdAt.
         return exec_json_procedure(
-            "sp_trazabilidad_op_json", [consec_docto, tipo_docto]
+            "sp_trazabilidad_op_json", [consec_docto, tipo_docto], apply_order_visibility=True
         )
