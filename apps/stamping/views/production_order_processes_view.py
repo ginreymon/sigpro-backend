@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.decorators import action
 from apps.stamping.services.op_stamping_service import OPStampingService
+from apps.stamping.views.order_unavailable import order_unavailable_response
 from core.exceptions import error_response
 
 
@@ -23,9 +24,6 @@ class ProductionOrderProcessesViewSet(viewsets.ViewSet):
         data = OPStampingService.get_ordenes_produccion_proceso_json(doc_type, int(doc_number), id_plan)
 
         if not data:
-            return error_response(
-                "No data found", status_code=status.HTTP_404_NOT_FOUND, code="not_found",
-                legacy={"error": "No data found"},
-            )
+            return order_unavailable_response(doc_type, doc_number)
 
         return Response(data, status=status.HTTP_200_OK)
