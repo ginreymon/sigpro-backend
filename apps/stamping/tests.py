@@ -73,3 +73,82 @@ class AuditRecordServiceTests(SimpleTestCase):
             AuditRecordService.replace_block(data, user="u")
 
         self.assertEqual(calls, ["delete", "create"])
+
+
+LOTE = "apps.stamping.services.audit_record_service.OPCommonRepository.get_trazabilidad_op_lote_json"
+
+
+def _row(code, done, total, completed, operation="OP"):
+    return {
+        "workCenterCode": code, "operation": operation,
+        "qtyToExecute": total, "qtyCompleted": completed, "isCompleted": done,
+    }
+
+
+def _entry(number, cutting, stamping, found=True):
+    return {
+        "docType": "OP", "docNumber": number, "orderFound": found,
+        "cutting": cutting, "stamping": stamping,
+    }
+
+
+class TpStatusTests(SimpleTestCase):
+    """ERP-only cutting/stamping TP status from the batch traceability SP (mocked)."""
+
+    def _statuses(self, entries, keys):
+        with patch(LOTE, return_value=entries):
+            return AuditRecordService.tp_statuses(keys)
+
+    def test_completed_in_progress_pending_and_missing_tp(self):
+        entries = [
+            _entry(1, [_row("CR001", True, 10, 10)], [_row("E1", True, 10, 10)]),
+            _entry(2, [_row("CR001", False, 10, 4)], [_row("E1", False, 10, 0)]),
+            _entry(3, [_row("CR001", False, 10, 0)], []),
+        ]
+        result = self._statuses(entries, [("OP", 1), ("OP", 2), ("OP", 3)])
+        self.assertEqual(result[("OP", 1)]["cut_tp_status"], "completed")
+        self.assertEqual(result[("OP", 1)]["stamping_tp_status"], "completed")
+        self.assertEqual(result[("OP", 2)]["cut_tp_status"], "in_progress")
+        self.assertEqual(result[("OP", 2)]["stamping_tp_status"], "pending")
+        self.assertEqual(result[("OP", 3)]["cut_tp_status"], "pending")
+        self.assertEqual(result[("OP", 3)]["stamping_tp_status"], "tp_not_found")
+        self.assertIsNone(result[("OP", 3)]["stamping_tracking"])
+
+    def test_multiple_stamping_centers_complete_only_when_all_are(self):
+        stamping = [_row("E1", True, 5, 5), _row("E2", False, 5, 0)]
+        result = self._statuses([_entry(1, [], stamping)], [("OP", 1)])[("OP", 1)]
+        self.assertEqual(result["stamping_tp_status"], "in_progress")
+        self.assertEqual(result["stamping_tracking"]["qtyToExecute"], 10)
+        self.assertEqual(result["stamping_tracking"]["qtyCompleted"], 5)
+        self.assertFalse(result["stamping_tracking"]["isCompleted"])
+
+    def test_invalid_order_is_not_reported_as_missing_tp(self):
+        result = self._statuses([_entry(9, [], [], found=False)], [("OP", 9)])[("OP", 9)]
+        self.assertEqual(result["cut_tp_status"], "order_not_found")
+        self.assertEqual(result["stamping_tp_status"], "order_not_found")
+
+    def test_erp_failure_is_unavailable_and_does_not_raise(self):
+        with patch(LOTE, side_effect=RuntimeError("erp down")):
+            result = AuditRecordService.tp_statuses([("OP", 1), ("OP", 2)])
+        for value in result.values():
+            self.assertEqual(value["cut_tp_status"], "unavailable")
+            self.assertEqual(value["stamping_tp_status"], "unavailable")
+            self.assertIsNone(value["cut_tracking"])
+
+    def test_one_sp_call_for_the_whole_page(self):
+        entries = [_entry(n, [_row("CR001", True, 1, 1)], []) for n in (1, 2, 3)]
+        with patch(LOTE, return_value=entries) as sp:
+            AuditRecordService.tp_statuses([("OP", 1), ("OP", 2), ("OP", 3)])
+        self.assertEqual(sp.call_count, 1)
+
+    def test_status_for_document_exposes_cut_and_stamping_fields(self):
+        entries = [_entry(1, [_row("CR001", True, 10, 10, "CORTE")], [_row("E1", False, 8, 3)])]
+        with patch(LOTE, return_value=entries), patch(REPOSITORY) as repo:
+            repo.find_by_document.return_value = None
+            data = AuditRecordService.status_for_document("OP", 1)
+        self.assertEqual(data["cut_tp_status"], "completed")
+        self.assertTrue(data["cut_completed"])
+        self.assertEqual(data["cut_tracking"]["operation"], "CORTE")
+        self.assertEqual(data["stamping_tp_status"], "in_progress")
+        self.assertFalse(data["stamping_completed"])
+        self.assertEqual(data["stamping_tracking"]["qty_completed"], 3)
