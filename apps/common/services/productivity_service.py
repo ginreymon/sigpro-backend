@@ -37,11 +37,27 @@ class BaseProductivityService:
         module_ids = cls.module_ids()
         data = [row for row in data if row.get("module_id") in module_ids]
 
-        core_module_by_id = dict(
-            cls.module_model.objects.values_list("id", "location__core_module_id")
-        )
+        # One query with joins for every module: location and work center data of each row.
+        module_info_by_id = {
+            module_id: info
+            for module_id, *info in cls.module_model.objects.values_list(
+                "id",
+                "location__core_module_id",
+                "location__name",
+                "location__description",
+                "work_center_id",
+                "work_center__code",
+            )
+        }
         for row in data:
-            row["core_module_id"] = core_module_by_id.get(row.get("module_id"))
+            core_module_id_, location, description, work_center_id, work_center_code = module_info_by_id.get(
+                row.get("module_id"), (None, None, None, None, None)
+            )
+            row["core_module_id"] = core_module_id_
+            row["module_location"] = location
+            row["location_description"] = description
+            row["work_center_id"] = work_center_id
+            row["work_center_code"] = work_center_code.strip() if work_center_code else work_center_code
 
         if core_module_id is None:
             return data
