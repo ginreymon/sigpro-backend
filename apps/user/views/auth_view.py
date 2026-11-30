@@ -278,7 +278,7 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated], url_path="change-password")
     def change_password(self, request):
 
-        serializer = ChangePasswordSerializer(data=request.data)
+        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
 
         user = request.user
@@ -299,7 +299,7 @@ class AuthViewSet(viewsets.ViewSet):
             )
 
         user.set_password(new_password)
-        user.save()
+        user.save(update_fields=["password"])
 
         return Response({"message": "Contraseña actualizada correctamente"})
 
