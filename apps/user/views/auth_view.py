@@ -12,10 +12,13 @@ from rest_framework_simplejwt.exceptions import TokenError
 from django.utils.crypto import get_random_string
 from django.utils import timezone
 from datetime import timedelta
-from apps.user.serializers import RegisterSerializer, ChangePasswordSerializer
+from apps.user.serializers import (
+    RegisterSerializer, ChangePasswordSerializer,
+    PasswordResetEmailRequestSerializer, PasswordResetEmailConfirmSerializer,
+)
 from apps.people.models import AuthUserEmployee, EmployeeLocal
 from apps.user.models import PasswordResetToken
-from apps.user.services import otp_service
+from apps.user.services import otp_service, password_reset_service
 from core.models.option import Option
 from core.exceptions import error_response
 from core.models.role_home_view import RoleHomeView
@@ -323,6 +326,11 @@ class AuthViewSet(viewsets.ViewSet):
             if user.username != username:
                 raise EmployeeLocal.DoesNotExist()
 
+            if user.email:
+                # Users with an email recover through the emailed link only; this flow has no
+                # email proof, so it would bypass the email login's second factor.
+                raise EmployeeLocal.DoesNotExist()
+
             token_string = get_random_string(64)
 
             PasswordResetToken.objects.create(
@@ -365,6 +373,11 @@ class AuthViewSet(viewsets.ViewSet):
                 )
 
             user = reset_token.user
+            if user.email:
+                return error_response(
+                    "Token inválido", code="invalid_token",
+                    legacy={"message": "Token inválido"},
+                )
             user.set_password(new_password)
             user.save()
 
@@ -378,6 +391,56 @@ class AuthViewSet(viewsets.ViewSet):
                 "Token inválido", code="invalid_token",
                 legacy={"message": "Token inválido"},
             )
+
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset/email/request")
+    def password_reset_email_request(self, request):
+
+        serializer = PasswordResetEmailRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip()
+
+        # Only an active account that is the sole owner of the email gets a link (same rule as
+        # the email login). The answer is identical in every case, so nothing is revealed.
+        matches = list(User.objects.filter(email__iexact=email, is_active=True)[:2])
+        if len(matches) == 1:
+            password_reset_service.send_reset_email(matches[0])
+
+        return Response({"message": "Si el correo está registrado, recibirá las instrucciones."})
+
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset/email/confirm")
+    def password_reset_email_confirm(self, request):
+
+        ip = request.META.get("REMOTE_ADDR", "-")
+        if password_reset_service.is_locked(ip):
+            return error_response(
+                "Demasiados intentos. Intente más tarde.",
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, code="too_many_attempts",
+            )
+
+        invalid = lambda: error_response(  # noqa: E731
+            "El enlace es inválido o venció. Solicite uno nuevo.", code="invalid_token",
+        )
+
+        token = request.data.get("token")
+        user_id = password_reset_service.peek_token(token)
+        user = User.objects.filter(pk=user_id, is_active=True).exclude(email="").first() if user_id else None
+        if user is None:
+            password_reset_service.register_failure(ip)
+            return invalid()
+
+        # Password errors do not consume the token, so the user can fix them and retry.
+        serializer = PasswordResetEmailConfirmSerializer(data=request.data, context={"user": user})
+        serializer.is_valid(raise_exception=True)
+
+        if password_reset_service.consume_token(token) != user.pk:
+            password_reset_service.register_failure(ip)
+            return invalid()
+
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+
+        # Deliberately no JWT or cookie: the user must log in (with the email 2FA) afterwards.
+        return Response({"message": "Contraseña actualizada correctamente"})
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated], url_path="has-access")
     def has_access(self, request):
