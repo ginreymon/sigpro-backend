@@ -13,7 +13,7 @@ from apps.production.exports.efficiency_report_export import (
 )
 from apps.production.helpers.excel_formatters import fmt_datetime_local, utc_to_local
 from apps.production.reports.productivity_columns import RECORD_DESCRIPTIONS, RECORD_LABELS, UNKNOWN_COLUMN_DESCRIPTION
-from apps.stamping.reports.stamping_columns import STAMPING_COLUMNS, STAMPING_LABELS, STAMPING_RECORD_FIELDS
+from apps.stamping.reports.stamping_columns import PRODUCTIVITY_PCT, STAMPING_COLUMNS, STAMPING_LABELS, STAMPING_RECORD_FIELDS
 
 
 def _num(value):
@@ -73,14 +73,22 @@ def _build_efficiency_sheet(wb, rows: list[dict]):
     ws.row_dimensions[1].height = 22
     fields = [key for key, *_ in STAMPING_COLUMNS]
     _style_header(ws, [STAMPING_LABELS[f] for f in fields])
+    col = {f: get_column_letter(i) for i, f in enumerate(fields, start=1)}
     for row_idx, record in enumerate(rows, start=2):
         for col_idx, field in enumerate(fields, start=1):
-            value = _fmt(field, record.get(field))
+            if field == PRODUCTIVITY_PCT:
+                # N() reads the "" of empty cells as 0; no formula error on a zero/empty elapsed time.
+                d, p, n = (f"{col[f]}{row_idx}" for f in ("elapsed_hours", "total_break_minutes", "additional_minutes"))
+                value = f'=IF(N({d})>0,({d}-(N({p})+N({n}))/60)/{d}*100,"")'
+            else:
+                value = _fmt(field, record.get(field))
             cell = ws.cell(row=row_idx, column=col_idx, value=value)
             cell.font = _CELL_FONT
             cell.border = _CELL_BORDER
-            cell.alignment = _CENTER if isinstance(value, (int, float)) else _LEFT
-            if isinstance(value, float):
+            cell.alignment = _CENTER if isinstance(value, (int, float)) or field == PRODUCTIVITY_PCT else _LEFT
+            if field == PRODUCTIVITY_PCT:
+                cell.number_format = "0.00"
+            elif isinstance(value, float):
                 cell.number_format = "General"
     for col_idx, field in enumerate(fields, start=1):
         ws.column_dimensions[get_column_letter(col_idx)].width = max(len(STAMPING_LABELS[field]) + 4, 14)
@@ -104,6 +112,7 @@ def build_stamping_efficiency_report_excel(data: list[dict], has_employee: bool 
         entries.setdefault(RECORD_LABELS.get(f, f), RECORD_DESCRIPTIONS.get(f, UNKNOWN_COLUMN_DESCRIPTION))
 
     wb = Workbook()
+    wb.calculation.fullCalcOnLoad = True  # formulas are written without cached values
     _build_dictionary_sheet(wb.active, list(entries.items()))
     efficiency_ws = _build_efficiency_sheet(wb, rows)
     dynamic_cells = add_employee_efficiency_sheets(wb, efficiency_ws, len(rows))

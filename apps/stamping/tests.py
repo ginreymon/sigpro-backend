@@ -152,3 +152,67 @@ class TpStatusTests(SimpleTestCase):
         self.assertEqual(data["stamping_tp_status"], "in_progress")
         self.assertFalse(data["stamping_completed"])
         self.assertEqual(data["stamping_tracking"]["qty_completed"], 3)
+
+
+class StampingEfficiencyExportProductivityTests(SimpleTestCase):
+    """'Productividad (%)' column of the Eficiencia sheet: an Excel formula over elapsed hours, break and additional minutes."""
+
+    @staticmethod
+    def _sheet(data):
+        import io
+        import zipfile
+        from datetime import datetime, timezone
+
+        from openpyxl import load_workbook
+
+        from apps.stamping.exports.stamping_efficiency_report_export import build_stamping_efficiency_report_excel
+
+        rows = [
+            {
+                "shift_start_utc": datetime(2026, 1, 5, 13, tzinfo=timezone.utc),
+                "ended_at": datetime(2026, 1, 5, 13 + hours, tzinfo=timezone.utc),
+                "module_number": 1, "total_ordered": 10, "total_completed": 5, "total_pieces_to_stamp": 20,
+                "unit_target": 8, "efficiency": 80, "total_break_minutes": breaks, "additional_minutes": extra,
+            }
+            for hours, breaks, extra in data
+        ]
+        raw = build_stamping_efficiency_report_excel(rows)
+        workbook_xml = zipfile.ZipFile(io.BytesIO(raw)).read("xl/workbook.xml")
+        return load_workbook(io.BytesIO(raw))["Eficiencia"], workbook_xml
+
+    def test_column_x_is_productivity_and_precedes_efficiency(self):
+        ws, _ = self._sheet([(8, 60, 30)])
+        self.assertEqual(ws["X1"].value, "Productividad (%)")
+        self.assertEqual(ws["Y1"].value, "Eficiencia (%)")
+        self.assertEqual(ws.max_column, 25)
+
+    def test_formula_references_elapsed_hours_breaks_and_additional_minutes(self):
+        ws, _ = self._sheet([(8, 60, 30)])
+        header = {c.value: c.column_letter for c in ws[1]}
+        d, p, n = header["Horas Transcurridas"], header["Min. Pausas"], header["Total Minutos Adicionales"]
+        self.assertEqual((d, p, n), ("D", "P", "N"))
+        self.assertEqual(ws["X2"].value, '=IF(N(D2)>0,(D2-(N(P2)+N(N2))/60)/D2*100,"")')
+
+    def test_formula_is_written_on_every_row(self):
+        ws, _ = self._sheet([(8, 60, 30), (7, 0, 0), (6, 10, 5)])
+        for row in (2, 3, 4):
+            self.assertEqual(ws[f"X{row}"].value, f'=IF(N(D{row})>0,(D{row}-(N(P{row})+N(N{row}))/60)/D{row}*100,"")')
+        self.assertIsNone(ws["X5"].value)
+
+    def test_empty_dataset_has_header_and_no_formulas(self):
+        ws, _ = self._sheet([])
+        self.assertEqual(ws["X1"].value, "Productividad (%)")
+        self.assertEqual(ws.max_row, 1)
+
+    def test_zero_elapsed_hours_is_guarded_in_the_formula(self):
+        ws, _ = self._sheet([(0, 0, 0)])
+        # N(D2)>0 gates the division, so Excel shows "" instead of #DIV/0!.
+        self.assertIn("IF(N(D2)>0,", ws["X2"].value)
+
+    def test_formatting_and_recalculation_on_open(self):
+        ws, workbook_xml = self._sheet([(8, 60, 30)])
+        self.assertEqual(ws["X2"].number_format, "0.00")
+        self.assertEqual(ws["X2"].border.left.style, ws["W2"].border.left.style)
+        self.assertIsNotNone(ws["X2"].border.left.style)
+        self.assertEqual(ws.column_dimensions["X"].width, max(len("Productividad (%)") + 4, 14))
+        self.assertIn(b'fullCalcOnLoad="1"', workbook_xml)
