@@ -4,8 +4,7 @@ Generic notification. Context: title (str), message (str), details (optional lis
 action_url / action_label (optional).
 {% endcomment %}
 {% block title %}{{ title }}{% endblock %}
-{% block header %}Notificación{% endblock %}
-{% block heading %}<h1 class="h1 text-white" style="margin:18px 0 0 0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">{{ title }}</h1>{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">{{ title }}</h1>{% endblock %}
 {% block content %}
   <p class="text-body" style="margin:0;font-size:15px;line-height:1.65;color:#374151;">{{ message }}</p>
   {% if details %}

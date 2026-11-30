@@ -1,6 +1,6 @@
 {% comment %}
 Shared SIGPRO email layout (visual base: correo_SIGPRO_pendientes.html).
-Blocks: title, header (eyebrow pill in the banner), heading (banner title), subtitle (banner
+Blocks: title, heading (banner title), subtitle (banner
 line under the title), content (card body), footer.
 Light palette only: the dark-mode rules below pin the original colors so every client renders
 the same design (same approach as the reference). No JavaScript.
@@ -40,7 +40,6 @@ the same design (same approach as the reference). No JavaScript.
       .bg-card{background-color:#ffffff !important;}
       .bg-brand,.bg-btn{background-color:#180393 !important;}
       .bg-soft{background-color:#f6f5ff !important;}
-      .bg-pill{background-color:#ecebfd !important;}
       .bg-warn{background-color:#fff4e0 !important;}
       .text-warn{color:#a15c00 !important;}
       .text-brand{color:#180393 !important;}
@@ -58,8 +57,6 @@ the same design (same approach as the reference). No JavaScript.
     [data-ogsc] .bg-card,[data-ogsb] .bg-card{background-color:#ffffff !important;}
     [data-ogsc] .bg-brand,[data-ogsb] .bg-brand,[data-ogsc] .bg-btn,[data-ogsb] .bg-btn{background-color:#180393 !important;}
     [data-ogsc] .bg-soft,[data-ogsb] .bg-soft{background-color:#f6f5ff !important;}
-    [data-ogsc] .bg-pill,[data-ogsb] .bg-pill{background-color:#ecebfd !important;}
-    [data-ogsc] .bg-warn,[data-ogsb] .bg-warn{background-color:#fff4e0 !important;}
     [data-ogsc] .text-warn{color:#a15c00 !important;}
     [data-ogsc] .text-brand{color:#180393 !important;}
     [data-ogsc] .text-brand2{color:#5b4fc4 !important;}
@@ -102,7 +99,6 @@ the same design (same approach as the reference). No JavaScript.
                 <!-- Banner -->
                 <tr>
                   <td class="bg-brand px" style="background-color:#180393;border-radius:16px 16px 0 0;padding:36px 44px 32px 44px;">
-                    <span class="bg-pill text-brand" style="display:inline-block;background-color:#ecebfd;color:#180393;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">&#9679;&nbsp; {% block header %}SIGPRO{% endblock %}</span>
                     {% block heading %}{% endblock %}
                     {% block subtitle %}{% endblock %}
                     <p class="text-white" style="margin:14px 0 0 0;font-size:30px;line-height:1.2;font-weight:300;letter-spacing:3px;color:#ffffff;">REYMON</p>

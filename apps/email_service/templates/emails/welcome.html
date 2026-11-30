@@ -3,8 +3,7 @@
 Per-user welcome. Context: user_name (str), username (str, optional), login_url (optional).
 {% endcomment %}
 {% block title %}Bienvenido a SIGPRO{% endblock %}
-{% block header %}Bienvenido{% endblock %}
-{% block heading %}<h1 class="h1 text-white" style="margin:18px 0 0 0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">Hola {{ user_name }}</h1>{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">Hola {{ user_name }}</h1>{% endblock %}
 {% block subtitle %}<p class="text-lavender" style="margin:10px 0 0 0;font-size:16px;line-height:1.5;color:#bdb6f5;">Tu cuenta en SIGPRO está lista</p>{% endblock %}
 {% block content %}
   <p class="text-body" style="margin:0;font-size:15px;line-height:1.65;color:#374151;">Ya puedes ingresar a <strong class="text-brand" style="color:#180393;">SIGPRO</strong> y comenzar a trabajar.</p>
