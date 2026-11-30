@@ -93,10 +93,17 @@ class OPProductionService:
             for size in color.get("skus", []):
                 if size.get("skuRowId") == sku_rowid:
 
-                    records = ProductionRecord.objects.filter(
-                        sku_rowid=sku_rowid,
-                        op_number=consec_docto,
-                        op_type=tipo_docto,
+                    # Same scope as fn_cantidad_registrada_sku_op: every record of the OP and SKU
+                    # (ProductionRecord has no soft-delete/cancel flag). 2 queries in total.
+                    records = list(
+                        ProductionRecord.objects.filter(
+                            sku_rowid=sku_rowid,
+                            op_number=consec_docto,
+                            op_type=tipo_docto,
+                        )
+                        .select_related("work_session_activity__module")
+                        .prefetch_related("work_session_activity__employee_snapshots__employee")
+                        .order_by("start_time", "id")
                     )
 
                     sku_local = SkuItemLocal.objects.filter(rowid=sku_rowid).values("rowid_item").first()
@@ -120,7 +127,62 @@ class OPProductionService:
                         "wasteQty": size.get("wasteQty"),
                         "rejectedQty": size.get("rejectedQty"),
                         "baseRouteQuantity": size.get("baseRouteQuantity"),
-                        "hasOpenRecords": records.filter(end_time__isnull=True).exists(),
+                        "hasOpenRecords": any(r.end_time is None for r in records),
                         "sam": sam_value,
+                        "records": [OPProductionService._record_to_dict(r) for r in records],
+                        "recordsSummary": OPProductionService._records_summary(records),
                     }
         return None
+
+    @staticmethod
+    def _record_status(record):
+        if record.end_time is None:
+            return "OPEN"
+        return "PROCESSED" if record.tep_processed else "PENDING"
+
+    @staticmethod
+    def _record_to_dict(record):
+        activity = record.work_session_activity
+        return {
+            "id": record.id,
+            "startTime": record.start_time,
+            "endTime": record.end_time,
+            "orderedQty": float(record.ordered_quantity),
+            "plannedQty": float(record.planned_quantity),
+            "completedQty": float(record.completed_quantity),
+            "scrapQty": float(record.scrap_quantity),
+            "rejectedQty": float(record.rejected_quantity),
+            "status": OPProductionService._record_status(record),
+            "tepProcessed": record.tep_processed,
+            "tepSubmissionId": record.tep_submission_id,
+            "appliedSam": float(record.applied_sam) if record.applied_sam is not None else None,
+            "sessionId": activity.work_session_id,
+            "activityId": activity.id,
+            "moduleId": activity.module_id,
+            "moduleName": activity.module.name,
+            "employees": [
+                {
+                    "id": snap.employee_id,
+                    "name": " ".join(
+                        p for p in (snap.employee.first_name, snap.employee.last_name1, snap.employee.last_name2) if p
+                    ),
+                    "isApprentice": snap.is_apprentice,
+                }
+                for snap in activity.employee_snapshots.all()
+            ],
+        }
+
+    @staticmethod
+    def _records_summary(records):
+        """Local records totals; independent from the ERP quantities of the SKU (never reconciled)."""
+        processed = [r for r in records if r.tep_processed]
+        return {
+            "count": len(records),
+            "completedQty": float(sum(r.completed_quantity for r in records)),
+            "scrapQty": float(sum(r.scrap_quantity for r in records)),
+            "rejectedQty": float(sum(r.rejected_quantity for r in records)),
+            "integratedQty": float(sum(r.completed_quantity + r.scrap_quantity + r.rejected_quantity for r in processed)),
+            "pendingQty": float(sum(
+                r.completed_quantity + r.scrap_quantity + r.rejected_quantity for r in records if not r.tep_processed
+            )),
+        }
