@@ -1,8 +1,9 @@
 {% comment %}
-Shared SIGPRO email layout (visual base: correo_SIGPRO_6.html).
-Blocks: title, header (eyebrow pill above the heading), content, footer.
-Dark mode: light palette is inline; dark overrides use classes via prefers-color-scheme
-and the Outlook.com [data-ogsc]/[data-ogsb] hooks. No JavaScript.
+Shared SIGPRO email layout (visual base: correo_SIGPRO_pendientes.html).
+Blocks: title, header (eyebrow pill in the banner), heading (banner title), subtitle (banner
+line under the title), content (card body), footer.
+Light palette only: the dark-mode rules below pin the original colors so every client renders
+the same design (same approach as the reference). No JavaScript.
 {% endcomment %}<!DOCTYPE html>
 <html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -11,49 +12,64 @@ and the Outlook.com [data-ogsc]/[data-ogsb] hooks. No JavaScript.
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="x-apple-disable-message-reformatting">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <meta name="color-scheme" content="light dark">
-  <meta name="supported-color-schemes" content="light dark">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>{% block title %}SIGPRO{% endblock %}</title>
   <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root{color-scheme:light dark;supported-color-schemes:light dark;}
-    body{margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
+    :root{color-scheme:light only;supported-color-schemes:light only;}
+    body{margin:0;padding:0;background:#f8f9fc;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
     table{border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0;}
     a{text-decoration:none;}
+    .code{-webkit-user-select:all;user-select:all;cursor:pointer;}
     svg + .ico-fb{display:none !important;}
-    .code{-webkit-user-select:all;user-select:all;}
+    .copy-code:hover{color:#180393 !important;}
     @media (max-width:620px){
       .container{width:100% !important;}
       .px{padding-left:24px !important;padding-right:24px !important;}
-      .h1{font-size:28px !important;}
-      .code{font-size:26px !important;letter-spacing:4px !important;}
-      .col{display:block !important;width:100% !important;}
+      .col{display:block !important;width:100% !important;padding:0 0 12px 0 !important;}
+      .h1{font-size:30px !important;}
+      .code{font-size:30px !important;letter-spacing:6px !important;}
     }
+    /* Dark-mode lock: keeps the original colors in any client */
     @media (prefers-color-scheme: dark){
-      .bg-page{background-color:#0e0f1c !important;}
-      .bg-card{background-color:#1a1b2e !important;}
-      .bg-soft{background-color:#23243d !important;}
-      .bg-pill{background-color:#2c2a63 !important;}
-      .bg-btn{background-color:#5b4fc4 !important;}
-      .border-soft{border-color:#2f3150 !important;}
-      .text-brand{color:#b9b2ff !important;}
-      .text-heading{color:#f3f4f6 !important;}
-      .text-body{color:#d1d5db !important;}
-      .text-muted{color:#9ca3af !important;}
-      .text-faint{color:#8b8fa3 !important;}
+      .bg-page{background-color:#f8f9fc !important;}
+      .bg-card{background-color:#ffffff !important;}
+      .bg-brand,.bg-btn{background-color:#180393 !important;}
+      .bg-soft{background-color:#f6f5ff !important;}
+      .bg-pill{background-color:#ecebfd !important;}
+      .bg-warn{background-color:#fff4e0 !important;}
+      .text-warn{color:#a15c00 !important;}
+      .border-soft{border-color:#eceef3 !important;}
+      .border-soft2{border-color:#e3e0fb !important;}
+      .text-brand{color:#180393 !important;}
+      .text-brand2{color:#5b4fc4 !important;}
+      .text-body{color:#374151 !important;}
+      .text-heading{color:#111827 !important;}
+      .text-slate{color:#4b5563 !important;}
+      .text-muted{color:#6b7280 !important;}
+      .text-faint{color:#9ca3af !important;}
       .text-white{color:#ffffff !important;}
+      .text-lavender{color:#bdb6f5 !important;}
     }
-    [data-ogsc] .bg-page,[data-ogsb] .bg-page{background-color:#0e0f1c !important;}
-    [data-ogsc] .bg-card,[data-ogsb] .bg-card{background-color:#1a1b2e !important;}
-    [data-ogsc] .bg-soft,[data-ogsb] .bg-soft{background-color:#23243d !important;}
-    [data-ogsc] .bg-pill,[data-ogsb] .bg-pill{background-color:#2c2a63 !important;}
-    [data-ogsc] .bg-btn,[data-ogsb] .bg-btn{background-color:#5b4fc4 !important;}
-    [data-ogsc] .text-brand{color:#b9b2ff !important;}
-    [data-ogsc] .text-heading{color:#f3f4f6 !important;}
-    [data-ogsc] .text-body{color:#d1d5db !important;}
-    [data-ogsc] .text-muted{color:#9ca3af !important;}
-    [data-ogsc] .text-faint{color:#8b8fa3 !important;}
+    /* Outlook.com dark mode */
+    [data-ogsc] .bg-page,[data-ogsb] .bg-page{background-color:#f8f9fc !important;}
+    [data-ogsc] .bg-card,[data-ogsb] .bg-card{background-color:#ffffff !important;}
+    [data-ogsc] .bg-brand,[data-ogsb] .bg-brand,[data-ogsc] .bg-btn,[data-ogsb] .bg-btn{background-color:#180393 !important;}
+    [data-ogsc] .bg-soft,[data-ogsb] .bg-soft{background-color:#f6f5ff !important;}
+    [data-ogsc] .bg-pill,[data-ogsb] .bg-pill{background-color:#ecebfd !important;}
+    [data-ogsc] .bg-warn,[data-ogsb] .bg-warn{background-color:#fff4e0 !important;}
+    [data-ogsc] .text-warn{color:#a15c00 !important;}
+    [data-ogsc] .text-brand{color:#180393 !important;}
+    [data-ogsc] .text-brand2{color:#5b4fc4 !important;}
+    [data-ogsc] .text-body{color:#374151 !important;}
+    [data-ogsc] .text-heading{color:#111827 !important;}
+    [data-ogsc] .text-slate{color:#4b5563 !important;}
+    [data-ogsc] .text-muted{color:#6b7280 !important;}
+    [data-ogsc] .text-faint{color:#9ca3af !important;}
     [data-ogsc] .text-white{color:#ffffff !important;}
+    [data-ogsc] .text-lavender{color:#bdb6f5 !important;}
   </style>
 </head>
 <body class="bg-page" style="margin:0;padding:0;background-color:#f8f9fc;font-family:'Hanken Grotesk',Arial,Helvetica,sans-serif;color:#374151;">
@@ -68,10 +84,10 @@ and the Outlook.com [data-ogsc]/[data-ogsb] hooks. No JavaScript.
             <td style="padding:0 0 20px 0;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td class="bg-btn text-white" width="32" height="32" align="center" valign="middle" style="width:32px;height:32px;background-color:#180393;border-radius:4px;color:#ffffff;font-weight:700;font-size:18px;font-family:'Hanken Grotesk',Arial,sans-serif;">S</td>
+                  <td class="bg-brand text-white" width="32" height="32" align="center" valign="middle" style="width:32px;height:32px;background-color:#180393;border-radius:4px;color:#ffffff;font-weight:700;font-size:18px;font-family:'Hanken Grotesk',Arial,sans-serif;">S</td>
                   <td style="padding-left:8px;font-size:18px;font-family:'Hanken Grotesk',Arial,sans-serif;">
                     <span class="text-brand" style="color:#180393;font-weight:600;">SIGPRO</span>
-                    <span class="text-brand" style="color:#5b4fc4;font-weight:400;font-size:13px;">&nbsp;SISTEMA INTEGRAL DE GESTIÓN DE PRODUCCIÓN</span>
+                    <span class="text-brand2" style="color:#5b4fc4;font-weight:400;font-size:13px;">&nbsp;SISTEMA INTEGRAL DE GESTIÓN DE PRODUCCIÓN</span>
                   </td>
                 </tr>
               </table>
@@ -80,23 +96,35 @@ and the Outlook.com [data-ogsc]/[data-ogsb] hooks. No JavaScript.
 
           <!-- Card -->
           <tr>
-            <td class="bg-card border-soft" style="background-color:#ffffff;border:1px solid #eceef3;border-radius:16px;">
+            <td class="bg-card border-soft" style="background-color:#ffffff;border:1px solid #eceef3;border-radius:16px;box-shadow:0 12px 32px rgba(24,3,147,0.08);">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+
+                <!-- Banner -->
                 <tr>
-                  <td class="px" style="padding:40px 44px 40px 44px;font-size:15px;line-height:1.65;color:#374151;">
-                    <span class="bg-pill text-brand" style="display:inline-block;background-color:#ecebfd;color:#180393;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">{% block header %}SIGPRO{% endblock %}</span>
+                  <td class="bg-brand px" style="background-color:#180393;border-radius:16px 16px 0 0;padding:36px 44px 32px 44px;">
+                    <span class="bg-pill text-brand" style="display:inline-block;background-color:#ecebfd;color:#180393;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">&#9679;&nbsp; {% block header %}SIGPRO{% endblock %}</span>
+                    {% block heading %}{% endblock %}
+                    {% block subtitle %}{% endblock %}
+                    <p class="text-white" style="margin:14px 0 0 0;font-size:30px;line-height:1.2;font-weight:300;letter-spacing:3px;color:#ffffff;">REYMON</p>
+                  </td>
+                </tr>
+
+                <!-- Body -->
+                <tr>
+                  <td class="px text-body" style="padding:28px 44px 40px 44px;font-size:15px;line-height:1.65;color:#374151;">
                     {% block content %}{% endblock %}
                   </td>
                 </tr>
+
               </table>
             </td>
           </tr>
 
           <!-- Footer -->
           <tr>
-            <td class="text-faint" align="center" style="padding:20px 0 0 0;text-align:center;font-size:12px;line-height:1.5;color:#6b7280;">
+            <td class="text-faint" align="center" style="padding:20px 0 0 0;text-align:center;font-size:12px;line-height:1.5;color:#9ca3af;">
               {% block footer %}Este es un mensaje automático de SIGPRO. Por favor no responda a este correo.{% endblock %}<br>
-              © SIGPRO · Sistema Integral de Gestión de Producción · REYMON
+              © {% now "Y" %} SIGPRO · Sistema Integral de Gestión de Producción · REYMON
             </td>
           </tr>
 

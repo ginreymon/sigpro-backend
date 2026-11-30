@@ -3,15 +3,26 @@
 Per-user welcome. Context: user_name (str), username (str, optional), login_url (optional).
 {% endcomment %}
 {% block title %}Bienvenido a SIGPRO{% endblock %}
-{% block header %}Bienvenido a SIGPRO{% endblock %}
+{% block header %}Bienvenido{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:18px 0 0 0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">Hola {{ user_name }}</h1>{% endblock %}
+{% block subtitle %}<p class="text-lavender" style="margin:10px 0 0 0;font-size:16px;line-height:1.5;color:#bdb6f5;">Tu cuenta en SIGPRO está lista</p>{% endblock %}
 {% block content %}
-  <h1 class="h1 text-brand" style="margin:18px 0 0 0;font-size:32px;line-height:1.15;font-weight:800;color:#180393;font-family:'Hanken Grotesk',Arial,sans-serif;">Hola {{ user_name }}</h1>
-  <p class="text-body" style="margin:16px 0 0 0;font-size:15px;line-height:1.65;color:#374151;">Tu cuenta en SIGPRO está lista.{% if username %} Tu usuario es <strong class="text-brand" style="color:#180393;">{{ username }}</strong>.{% endif %}</p>
+  <p class="text-body" style="margin:0;font-size:15px;line-height:1.65;color:#374151;">Ya puedes ingresar a <strong class="text-brand" style="color:#180393;">SIGPRO</strong> y comenzar a trabajar.</p>
+  {% if username %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+    <tr>
+      <td class="bg-soft border-soft2" style="background-color:#f6f5ff;border:1px solid #e3e0fb;border-radius:12px;padding:16px 20px;">
+        <p class="text-brand2" style="margin:0;font-size:11px;font-weight:600;letter-spacing:.5px;color:#5b4fc4;">TU USUARIO</p>
+        <p class="text-brand" style="margin:4px 0 0 0;font-size:20px;font-weight:700;color:#180393;">{{ username }}</p>
+      </td>
+    </tr>
+  </table>
+  {% endif %}
   {% if login_url %}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
     <tr>
-      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:8px;">
-        <a href="{{ login_url }}" class="text-white" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Ingresar a SIGPRO</a>
+      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:12px;">
+        <a href="{{ login_url }}" class="text-white" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Ingresar a SIGPRO</a>
       </td>
     </tr>
   </table>

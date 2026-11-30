@@ -1,17 +1,29 @@
 {% extends "emails/base.html" %}
-{% comment %}Login verification code. Context: code (str), minutes (int).{% endcomment %}
+{% comment %}Login verification code. Context: code (str), minutes (int).
+Emails cannot run JavaScript, so the code is one plain-text token: a double click (or a tap on
+clients that support user-select:all) selects all of it, ready to copy.{% endcomment %}
 {% block title %}Código de verificación{% endblock %}
 {% block header %}Verificación{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:18px 0 0 0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">Código de verificación</h1>{% endblock %}
+{% block subtitle %}<p class="text-lavender" style="margin:10px 0 0 0;font-size:16px;line-height:1.5;color:#bdb6f5;">Vence en {{ minutes }} minuto(s)</p>{% endblock %}
 {% block content %}
-  <h1 class="h1 text-brand" style="margin:18px 0 0 0;font-size:32px;line-height:1.15;font-weight:800;color:#180393;font-family:'Hanken Grotesk',Arial,sans-serif;">Código de verificación</h1>
-  <p class="text-body" style="margin:16px 0 20px 0;font-size:15px;line-height:1.65;color:#374151;">Use este código para completar su inicio de sesión en SIGPRO:</p>
+  <p class="text-body" style="margin:0 0 20px 0;font-size:15px;line-height:1.65;color:#374151;">Use este código para completar su inicio de sesión en <strong class="text-brand" style="color:#180393;">SIGPRO</strong>:</p>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     <tr>
-      <td class="bg-soft border-soft" align="center" style="background-color:#f6f5ff;border:1px solid #e3e0fb;border-radius:12px;padding:20px 16px;">
-        <span class="code text-brand" style="display:inline-block;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#180393;">{{ code }}</span><span class="text-muted" title="Copiar" style="display:inline-block;margin-left:12px;vertical-align:middle;line-height:1;color:#6b7280;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" width="20" height="22" fill="currentColor" role="img" aria-label="Copiar"><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg><span class="ico-fb" aria-hidden="true" style="font-size:22px;line-height:1;">&#10064;</span></span>
-        <span class="text-muted" style="display:block;margin-top:8px;font-size:12px;color:#6b7280;">Toque o seleccione el código para copiarlo</span>
+      <td class="bg-soft border-soft2" align="center" style="background-color:#f6f5ff;border:1px solid #e3e0fb;border-radius:12px;padding:24px 16px;">
+        <!-- Visual twin of the app's <app-ui-copy-text>: medium gray-700 text + gray-400 copy icon, brand hover. -->
+        <span class="copy-code bg-card text-body" title="Copiar código" style="display:inline-block;background-color:#ffffff;border:1px solid #e3e0fb;border-radius:12px;padding:14px 20px;color:#374151;cursor:pointer;">
+          <span class="code" style="display:inline-block;vertical-align:middle;font-family:'Courier New',Courier,monospace;font-size:36px;line-height:1.1;font-weight:500;letter-spacing:8px;color:inherit;">{{ code }}</span><span class="copy-icon text-faint" style="display:inline-block;vertical-align:middle;margin-left:12px;line-height:1;color:#9ca3af;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" width="18" height="20" fill="currentColor" role="img" aria-label="Copiar código"><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg><span class="ico-fb" aria-hidden="true" style="font-size:20px;line-height:1;">&#10064;</span></span>
+        </span>
+        <span class="text-slate" style="display:block;margin-top:10px;font-size:12px;line-height:1.5;color:#4b5563;">Seleccione el código con un clic o doble clic y cópielo (Ctrl+C). En el celular, mantenga presionado el código y elija «Copiar».</span>
       </td>
     </tr>
   </table>
-  <p class="text-body" style="margin:20px 0 0 0;font-size:15px;line-height:1.65;color:#374151;">El código vence en <strong class="text-heading" style="color:#111827;">{{ minutes }} minuto(s)</strong>. Si usted no intentó ingresar, ignore este mensaje.</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+    <tr>
+      <td class="bg-warn" style="background-color:#fff4e0;border-radius:12px;padding:16px 20px;">
+        <p style="margin:0;font-size:14px;line-height:1.65;color:#374151;" class="text-body"><strong class="text-warn" style="color:#a15c00;">Si usted no intentó ingresar</strong>, ignore este mensaje y no comparta el código con nadie.</p>
+      </td>
+    </tr>
+  </table>
 {% endblock %}

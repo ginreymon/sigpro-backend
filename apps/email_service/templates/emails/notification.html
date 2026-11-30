@@ -5,15 +5,15 @@ action_url / action_label (optional).
 {% endcomment %}
 {% block title %}{{ title }}{% endblock %}
 {% block header %}Notificación{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:18px 0 0 0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">{{ title }}</h1>{% endblock %}
 {% block content %}
-  <h1 class="h1 text-brand" style="margin:18px 0 0 0;font-size:32px;line-height:1.15;font-weight:800;color:#180393;font-family:'Hanken Grotesk',Arial,sans-serif;">{{ title }}</h1>
-  <p class="text-body" style="margin:16px 0 0 0;font-size:15px;line-height:1.65;color:#374151;">{{ message }}</p>
+  <p class="text-body" style="margin:0;font-size:15px;line-height:1.65;color:#374151;">{{ message }}</p>
   {% if details %}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="border-soft" style="margin-top:20px;border:1px solid #eceef3;border-radius:12px;border-collapse:separate;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-soft border-soft2" style="margin-top:20px;background-color:#f6f5ff;border:1px solid #e3e0fb;border-radius:12px;border-collapse:separate;">
     {% for label, value in details %}
     <tr>
-      <td class="border-soft text-muted" width="40%" valign="top" style="padding:11px 12px;border-bottom:1px solid #eceef3;font-size:14px;font-weight:600;color:#6b7280;">{{ label }}</td>
-      <td class="border-soft text-heading" valign="top" style="padding:11px 12px;border-bottom:1px solid #eceef3;font-size:15px;color:#111827;">{{ value }}</td>
+      <td class="text-slate" width="40%" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:13px;font-weight:600;color:#4b5563;">{{ label }}</td>
+      <td class="text-heading" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:15px;color:#111827;">{{ value }}</td>
     </tr>
     {% endfor %}
   </table>
@@ -21,8 +21,8 @@ action_url / action_label (optional).
   {% if action_url %}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
     <tr>
-      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:8px;">
-        <a href="{{ action_url }}" class="text-white" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">{{ action_label|default:"Ver en SIGPRO" }}</a>
+      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:12px;">
+        <a href="{{ action_url }}" class="text-white" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">{{ action_label|default:"Ver en SIGPRO" }}</a>
       </td>
     </tr>
   </table>
