@@ -38,11 +38,18 @@ class BaseProductivityService:
         module_ids = cls.module_ids()
         data = [row for row in data if row.get("module_id") in module_ids]
 
-        core_module_by_id = dict(
-            cls.module_model.objects.values_list("id", "location__core_module_id")
-        )
+        # One query: core module plus the area (name/description) shown in the home module info strip.
+        location_by_id = {
+            module_id: (core_module_id, name, description)
+            for module_id, core_module_id, name, description in cls.module_model.objects.values_list(
+                "id", "location__core_module_id", "location__name", "location__description"
+            )
+        }
         for row in data:
-            row["core_module_id"] = core_module_by_id.get(row.get("module_id"))
+            core_module_id, name, description = location_by_id.get(row.get("module_id"), (None, None, None))
+            row["core_module_id"] = core_module_id
+            row["module_location"] = name
+            row["location_description"] = description
 
         # The SP returns every module; module_id narrows to one (still within this area's modules).
         if module_id is not None:
