@@ -9,11 +9,7 @@ target_pieces). Minutes and productivity come straight from the SQL
 (minutos_producidos, minutos_instalados, productividad), as in Confección.
 """
 
-from apps.production.reports.productivity_columns import CATALOG
-
-
-# Not in the SQL: the exporter writes it as an Excel formula over other columns of the sheet.
-PRODUCTIVITY_PCT = "productivity_pct"
+from apps.production.reports.productivity_columns import CATALOG, PRODUCTIVITY_PCT
 
 
 def _same(key: str) -> tuple:
@@ -44,9 +40,8 @@ STAMPING_COLUMNS = [
     ("avg_stamped_pieces", *_same("avg_stamped_pieces")),
     ("minutos_producidos", *_same("minutos_producidos")),
     ("minutos_instalados", *_same("minutos_instalados")),
-    ("productividad",    "Eficiencia Productiva", _same("productividad")[1]),
-    (PRODUCTIVITY_PCT,   "Productividad (%)",
-     "Porcentaje de las horas transcurridas no consumido por pausas ni minutos adicionales (fórmula de Excel)."),
+    ("productividad",    *_same("productividad")),
+    (PRODUCTIVITY_PCT,   *_same(PRODUCTIVITY_PCT)),
     ("efficiency",      *_same("efficiency")),
 ]
 

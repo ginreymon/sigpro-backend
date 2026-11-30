@@ -7,7 +7,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 from apps.production.reports.productivity_columns import (
-    CATALOG, REPORT_COLUMNS, EXCLUDED_FIELDS, ROUND_FIELDS, UTC_FIELDS, UNKNOWN_COLUMN_DESCRIPTION,
+    CATALOG, PRODUCTIVITY_PCT, REPORT_COLUMNS, EXCLUDED_FIELDS, ROUND_FIELDS, UTC_FIELDS, UNKNOWN_COLUMN_DESCRIPTION,
     RECORD_COLUMNS, RECORD_LABELS, RECORD_DESCRIPTIONS, RECORD_EXCLUDED_FIELDS, RECORD_UTC_FIELDS,
 )
 from apps.common.exports.employee_efficiency_sheets import (
@@ -41,6 +41,29 @@ _TEXT_FORMATTERS = {
     "production_orders": fmt_production_orders_text,
     "references":        fmt_references_text,
 }
+
+
+FORMULA_FIELDS = (PRODUCTIVITY_PCT, "productividad")  # written as Excel formulas, not values
+
+
+def excel_formula(field: str, columns: dict[str, str], row_idx: int, elapsed_field: str) -> str | None:
+    """Excel formula of a FORMULA_FIELDS column for one row, or None when it has no formula
+    or a column it needs is not in the sheet. `columns` maps field -> column letter, so the
+    references follow the real sheet layout. N() reads an empty cell as 0, and the IF leaves
+    the cell blank instead of #DIV/0!."""
+    if field == PRODUCTIVITY_PCT:
+        needs = (elapsed_field, "total_break_minutes", "additional_minutes")
+        if any(f not in columns for f in needs):
+            return None
+        d, p, n = (f"{columns[f]}{row_idx}" for f in needs)
+        return f'=IF(N({d})>0,({d}-(N({p})+N({n}))/60)/{d}*100,"")'
+    if field == "productividad":
+        needs = ("minutos_producidos", "minutos_instalados")
+        if any(f not in columns for f in needs):
+            return None
+        u, v = (f"{columns[f]}{row_idx}" for f in needs)
+        return f'=IF(N({v})>0,{u}/{v},"")'
+    return None
 
 
 def _as_time(value) -> time | None:
@@ -182,6 +205,10 @@ def build_efficiency_report_excel(data: list[dict], has_employee: bool = False, 
     # NULL (hence dropped) unless the report was filtered by an employee.
     efficiency_rows = [_preprocess(r) for r in data]
     fields = _present_columns(efficiency_rows)
+    if efficiency_rows:
+        # Formula inputs are always laid out (additional_minutes is empty in Confección, so it would be dropped).
+        keep = set(fields) | {PRODUCTIVITY_PCT, "additional_minutes"}
+        fields = [c[0] for c in REPORT_COLUMNS if c[0] in keep] + [f for f in fields if f not in CATALOG]
     labels = {f: CATALOG.get(f, (f, UNKNOWN_COLUMN_DESCRIPTION))[0] for f in fields}
 
     record_fields, record_values = _prepare_records(records or [])
@@ -194,6 +221,7 @@ def build_efficiency_report_excel(data: list[dict], has_employee: bool = False, 
     entries.update(EMPLOYEE_SHEET_DESCRIPTIONS)
 
     wb = Workbook()
+    wb.calculation.fullCalcOnLoad = True  # formulas are written without cached values
     _build_dictionary_sheet(wb.active, list(entries.items()))
 
     ws = wb.create_sheet("Eficiencia")
@@ -204,14 +232,17 @@ def build_efficiency_report_excel(data: list[dict], has_employee: bool = False, 
     _style_header(ws, [labels[f] for f in fields])
 
     # ── Rows ─────────────────────────────────────────────────────────────────
+    col = {f: get_column_letter(i) for i, f in enumerate(fields, start=1)}
     for row_idx, record in enumerate(efficiency_rows, start=2):
         for col_idx, field in enumerate(fields, start=1):
-            value = _fmt(field, record.get(field))
+            value = excel_formula(field, col, row_idx, "session_duration_hours")
+            if value is None:
+                value = _fmt(field, record.get(field))
             cell  = ws.cell(row=row_idx, column=col_idx, value=value)
             cell.font      = _CELL_FONT
             cell.border    = _CELL_BORDER
-            cell.alignment = _CENTER if isinstance(value, (int, float)) else _LEFT
-            if isinstance(value, float):
+            cell.alignment = _CENTER if isinstance(value, (int, float)) or field in FORMULA_FIELDS else _LEFT
+            if isinstance(value, float) or field in FORMULA_FIELDS:
                 cell.number_format = "General"  # shows every available decimal
 
     # ── Column widths ────────────────────────────────────────────────────────

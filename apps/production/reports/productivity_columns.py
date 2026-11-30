@@ -12,6 +12,9 @@ here; keys the catalog does not know are appended at the end so no SQL column is
 silently dropped.
 """
 
+# Not in the SQL: the exporters write it as an Excel formula over other columns of the sheet.
+PRODUCTIVITY_PCT = "productivity_pct"
+
 REPORT_COLUMNS = [
     # Employee used as filter (only filled when the report is filtered by employee)
     ("employee_id",          "ID Empleado",        "Identificador interno del empleado por el que se filtró el reporte."),
@@ -61,7 +64,9 @@ REPORT_COLUMNS = [
     ("unit_target",          "Meta Unidades",      "Unidades que se debían producir según tiempo neto, SAM y operarios efectivos."),
     ("minutos_producidos",   "Minutos Producidos", "Unidades completadas multiplicadas por el SAM (minutos estándar)."),
     ("minutos_instalados",   "Minutos Instalados", "Tiempo neto disponible en minutos multiplicado por los operarios efectivos."),
-    ("productividad",        "Productividad",      "Minutos producidos / minutos instalados (razón; 1 = 100 %)."),
+    ("productividad",        "Eficiencia Productiva", "Minutos producidos / minutos instalados (razón; 1 = 100 %). Fórmula de Excel."),
+    (PRODUCTIVITY_PCT,       "Productividad (%)",
+     "Porcentaje de las horas transcurridas no consumido por pausas ni minutos adicionales (fórmula de Excel)."),
     ("efficiency",           "Eficiencia (%)",     "Producción x 100 / meta de unidades. Confección: producción = completadas + bajas + saldos; Estampación: producción = completadas."),
 
     # Additional times and breaks
@@ -84,7 +89,7 @@ CONFECCION_COLUMN_ORDER = (
     "production_orders", "references", "sam", "additional_minutes", "additional_times", "total_break_minutes",
     "breaks", "total_ordered", "total_completed", "total_scrap", "total_rejected", "total_produced",
     "total_pieces_to_stamp", "avg_stamped_pieces", "unit_target", "minutos_producidos", "minutos_instalados",
-    "productividad", "efficiency",
+    "productividad", PRODUCTIVITY_PCT, "efficiency",
     "employee_id", "employee_id_number", "employee_first_name", "employee_last_name1", "employee_last_name2",
     "employee_name",
 )
