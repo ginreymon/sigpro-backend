@@ -10,7 +10,6 @@ class BaseProductivityService:
 
     repository = None
     module_model = None
-    area_model = None  # ProductionArea; set by subclasses (`common` must not import `production`)
     is_stamping: bool = False
 
     @classmethod
@@ -33,27 +32,16 @@ class BaseProductivityService:
 
     @classmethod
     def get_module_shift_summary(cls, core_module_id: int | None = None, module_id: int | None = None) -> list[dict]:
-        data = cls.repository.get_module_shift_summary()
+        data = cls.repository.get_module_shift_summary(module_id)
 
         module_ids = cls.module_ids()
         data = [row for row in data if row.get("module_id") in module_ids]
 
-        # One query: core module plus the area (name/description) shown in the home module info strip.
-        location_by_id = {
-            module_id: (core_module_id, name, description)
-            for module_id, core_module_id, name, description in cls.module_model.objects.values_list(
-                "id", "location__core_module_id", "location__name", "location__description"
-            )
-        }
+        core_module_by_id = dict(
+            cls.module_model.objects.values_list("id", "location__core_module_id")
+        )
         for row in data:
-            core_module_id, name, description = location_by_id.get(row.get("module_id"), (None, None, None))
-            row["core_module_id"] = core_module_id
-            row["module_location"] = name
-            row["location_description"] = description
-
-        # The SP returns every module; module_id narrows to one (still within this area's modules).
-        if module_id is not None:
-            data = [row for row in data if row.get("module_id") == module_id]
+            row["core_module_id"] = core_module_by_id.get(row.get("module_id"))
 
         if core_module_id is None:
             return data
@@ -80,36 +68,3 @@ class BaseProductivityService:
             corrected_start, corrected_end,
             module_id=module_id, shift_id=shift_id, employee_id=employee_id,
         )
-
-    @classmethod
-    def get_efficiency_report(cls, start_date: str, end_date: str, module_id=None, shift_id=None, employee_id=None, core_module_id=None):
-        data = cls.repository.get_efficiency_report(start_date, end_date, module_id, shift_id, employee_id)
-        return cls._filter_by_module(data, "module_id", core_module_id)
-
-    @classmethod
-    def get_records_report(cls, start_date: str, end_date: str, module_id=None, shift_id=None, employee_id=None, core_module_id=None):
-        data = cls.repository.get_records_report(start_date, end_date, module_id, shift_id, employee_id)
-        return cls._filter_by_module(data, "id_modulo", core_module_id)
-
-    @classmethod
-    def _filter_by_module(cls, data: list[dict], module_key: str, core_module_id=None) -> list[dict]:
-        """Same module scoping for every report: stamping machines only (when stamping) and optional core module."""
-        if cls.is_stamping:
-            # fn_asignacion_modulos spans every module: keep only stamping machines
-            # regardless of the (client-supplied, optional) core_module_id.
-            stamping_module_ids = cls.module_ids()
-            data = [row for row in data if row.get(module_key) in stamping_module_ids]
-
-        if core_module_id is None:
-            return data
-
-        core_module_by_id = dict(
-            cls.module_model.objects.values_list("id", "location__core_module_id")
-        )
-        return [row for row in data if core_module_by_id.get(row.get(module_key)) == core_module_id]
-
-    @classmethod
-    def get_area_name(cls, core_module_id: int | None) -> str | None:
-        if core_module_id is None:
-            return None
-        return cls.area_model.objects.filter(core_module_id=core_module_id).values_list("name", flat=True).first()

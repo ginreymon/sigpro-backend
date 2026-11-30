@@ -21,7 +21,7 @@ DEFAULT_GRACE_HOURS = 8
 def get_grace_hours() -> int:
     try:
         value = (
-            AppSetting.objects.filter(key="GRACE_HOURS")
+            AppSetting.objects.filter(key="GRACE_HOURS", is_active=True)
             .values_list("value", flat=True)
             .first()
         )
@@ -109,6 +109,8 @@ def finalize_expired_session(session, expires_at: datetime) -> bool:
     already closed (manual close or another run). Returns True only when this
     call closed it.
     """
+    ended_at = max(expires_at, session.started_at)
+
     with transaction.atomic():
         locked = WorkSessionRepository.lock_by_id(session.pk)
         if locked.is_closed:
@@ -116,9 +118,9 @@ def finalize_expired_session(session, expires_at: datetime) -> bool:
 
         activity = locked.get_active_activity()
         if activity:
-            activity.close()
+            activity.close(ended_at)
 
-        locked.ended_at = max(expires_at, locked.started_at)
+        locked.ended_at = ended_at
         locked.is_closed = True
         locked.editing_finalized = True
         locked.save(update_fields=["ended_at", "is_closed", "editing_finalized"])
@@ -167,12 +169,67 @@ def open_session(user, target_module_id, create):
         return create()
 
 
+def clone_payload(session) -> dict:
+    """
+    The POST /work-sessions/ payload that recreates `session`: its shift plus the
+    module and employees of its latest activity (none when it never had one).
+    """
+    payload = {"work_shift_id": session.work_shift_id}
+
+    activity = session.work_session_activities.order_by("-started_at", "-id").first()
+    if activity:
+        snapshots = list(activity.employee_snapshots.values("employee_id", "is_apprentice"))
+        payload["module_id"] = activity.module_id
+        payload["employee_ids"] = [s["employee_id"] for s in snapshots]
+        payload["apprentice_ids"] = [s["employee_id"] for s in snapshots if s["is_apprentice"]]
+
+    return payload
+
+
 def close(session):
     """Closes `session` and returns it reloaded with its related data."""
     if session.is_closed:
         raise SessionRuleError({"detail": "Session already closed"})
 
     session.close_session()
+    return WorkSessionRepository.get_detail(session.pk)
+
+
+def close_active_session(user):
+    """
+    Closes the user's open session manually (no expiry finalization, same as
+    close()), or returns None when there is none. The row lock makes the
+    check and the close atomic.
+    """
+    with transaction.atomic():
+        session = WorkSessionRepository.lock_open_session_of(user)
+        return close(session) if session else None
+
+
+def get_last_session(user, close_expired=False):
+    """
+    The user's most recently started session in any state, or None.
+
+    When `close_expired` is set and the session is still open past its expiry
+    (shift end + grace, server clock), it is finalized and returned in its
+    closed state. The row lock + re-check avoids double closes.
+    """
+    session = WorkSessionRepository.find_last_session_of(user)
+
+    if not session or session.is_closed or not close_expired:
+        return session
+
+    with transaction.atomic():
+        locked = WorkSessionRepository.lock_by_id(session.pk)
+        if locked.is_closed:
+            return WorkSessionRepository.get_detail(session.pk)
+
+        expires_at = session_expires_at(locked, get_grace_hours())
+        if timezone.now() < expires_at:
+            return session
+
+        finalize_expired_session(locked, expires_at)
+
     return WorkSessionRepository.get_detail(session.pk)
 
 
