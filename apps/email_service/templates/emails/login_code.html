@@ -1,9 +1,17 @@
 {% extends "emails/base.html" %}
 {% comment %}Login verification code. Context: code (str), minutes (int).{% endcomment %}
 {% block title %}Código de verificación{% endblock %}
+{% block header %}Verificación{% endblock %}
 {% block content %}
-  <h2 style="margin:0 0 16px 0;font-size:18px;color:#1f3a5f;">Código de verificación</h2>
-  <p style="margin:0 0 16px 0;">Use este código para completar su inicio de sesión en SIGPRO:</p>
-  <p style="margin:0 0 16px 0;font-size:32px;font-weight:bold;letter-spacing:8px;color:#1f3a5f;">{{ code }}</p>
-  <p style="margin:0;">El código vence en {{ minutes }} minuto(s). Si usted no intentó ingresar, ignore este mensaje.</p>
+  <h1 class="h1 text-brand" style="margin:18px 0 0 0;font-size:32px;line-height:1.15;font-weight:800;color:#180393;font-family:'Hanken Grotesk',Arial,sans-serif;">Código de verificación</h1>
+  <p class="text-body" style="margin:16px 0 20px 0;font-size:15px;line-height:1.65;color:#374151;">Use este código para completar su inicio de sesión en SIGPRO:</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      <td class="bg-soft border-soft" align="center" style="background-color:#f6f5ff;border:1px solid #e3e0fb;border-radius:12px;padding:20px 16px;">
+        <span class="code text-brand" style="display:inline-block;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#180393;">{{ code }}</span><span class="text-muted" title="Copiar" style="display:inline-block;margin-left:12px;vertical-align:middle;line-height:1;color:#6b7280;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" width="20" height="22" fill="currentColor" role="img" aria-label="Copiar"><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg><span class="ico-fb" aria-hidden="true" style="font-size:22px;line-height:1;">&#10064;</span></span>
+        <span class="text-muted" style="display:block;margin-top:8px;font-size:12px;color:#6b7280;">Toque o seleccione el código para copiarlo</span>
+      </td>
+    </tr>
+  </table>
+  <p class="text-body" style="margin:20px 0 0 0;font-size:15px;line-height:1.65;color:#374151;">El código vence en <strong class="text-heading" style="color:#111827;">{{ minutes }} minuto(s)</strong>. Si usted no intentó ingresar, ignore este mensaje.</p>
 {% endblock %}

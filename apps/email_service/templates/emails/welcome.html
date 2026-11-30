@@ -5,9 +5,15 @@ Per-user welcome. Context: user_name (str), username (str, optional), login_url 
 {% block title %}Bienvenido a SIGPRO{% endblock %}
 {% block header %}Bienvenido a SIGPRO{% endblock %}
 {% block content %}
-  <p style="margin:0 0 16px 0;">Hola <strong>{{ user_name }}</strong>,</p>
-  <p style="margin:0 0 16px 0;">Tu cuenta en SIGPRO está lista.{% if username %} Tu usuario es <strong>{{ username }}</strong>.{% endif %}</p>
+  <h1 class="h1 text-brand" style="margin:18px 0 0 0;font-size:32px;line-height:1.15;font-weight:800;color:#180393;font-family:'Hanken Grotesk',Arial,sans-serif;">Hola {{ user_name }}</h1>
+  <p class="text-body" style="margin:16px 0 0 0;font-size:15px;line-height:1.65;color:#374151;">Tu cuenta en SIGPRO está lista.{% if username %} Tu usuario es <strong class="text-brand" style="color:#180393;">{{ username }}</strong>.{% endif %}</p>
   {% if login_url %}
-  <a href="{{ login_url }}" style="display:inline-block;padding:10px 20px;background-color:#1f3a5f;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Ingresar a SIGPRO</a>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
+    <tr>
+      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:8px;">
+        <a href="{{ login_url }}" class="text-white" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Ingresar a SIGPRO</a>
+      </td>
+    </tr>
+  </table>
   {% endif %}
 {% endblock %}
