@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from apps.stamping.services.audit_record_service import AuditRecordService
 from apps.stamping.models.audit_record import AuditRecord
 from apps.stamping.models.audit_record_detail import AuditRecordDetail
 
@@ -54,6 +55,10 @@ class AuditedOpSummarySerializer(serializers.ModelSerializer):
     matches_total = serializers.SerializerMethodField()
     cut_completed = serializers.SerializerMethodField()
     cut_tracking = serializers.SerializerMethodField()
+    cut_tp_status = serializers.SerializerMethodField()
+    stamping_tp_status = serializers.SerializerMethodField()
+    stamping_completed = serializers.SerializerMethodField()
+    stamping_tracking = serializers.SerializerMethodField()
     updated_by_username = serializers.CharField(source='updated_by.username', read_only=True, default=None)
     created_by_username = serializers.CharField(source='created_by.username', read_only=True, default=None)
 
@@ -62,7 +67,8 @@ class AuditedOpSummarySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'op_number', 'op_rowid', 'op_type', 'total_ordered_quantity',
             'total_audited_quantity', 'matches_total', 'is_audited',
-            'cut_completed', 'cut_tracking',
+            'cut_completed', 'cut_tracking', 'cut_tp_status',
+            'stamping_tp_status', 'stamping_completed', 'stamping_tracking',
             'created_at', 'updated_at',
             'created_by', 'created_by_username',
             'updated_by', 'updated_by_username',
@@ -74,20 +80,25 @@ class AuditedOpSummarySerializer(serializers.ModelSerializer):
     def get_matches_total(self, obj):
         return obj.matches_total
 
+    def get_cut_tp_status(self, obj):
+        return getattr(obj, 'cut_tp_status', 'unavailable')
+
+    def get_stamping_tp_status(self, obj):
+        return getattr(obj, 'stamping_tp_status', 'unavailable')
+
     def get_cut_completed(self, obj):
         tracking = getattr(obj, 'cut_tracking', None)
         return tracking.get('isCompleted') if tracking else None
 
     def get_cut_tracking(self, obj):
-        tracking = getattr(obj, 'cut_tracking', None)
-        if not tracking:
-            return None
-        return {
-            'qty_to_execute': tracking.get('qtyToExecute'),
-            'qty_completed': tracking.get('qtyCompleted'),
-            'is_completed': tracking.get('isCompleted'),
-            'operation': tracking.get('operation'),
-        }
+        return AuditRecordService.tracking_payload(getattr(obj, 'cut_tracking', None))
+
+    def get_stamping_completed(self, obj):
+        tracking = getattr(obj, 'stamping_tracking', None)
+        return tracking.get('isCompleted') if tracking else None
+
+    def get_stamping_tracking(self, obj):
+        return AuditRecordService.tracking_payload(getattr(obj, 'stamping_tracking', None))
 
 
 class ColorAuditSerializer(serializers.Serializer):

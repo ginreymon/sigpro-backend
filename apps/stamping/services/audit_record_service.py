@@ -1,14 +1,23 @@
+import json
 import logging
 
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.production.services.op_production_service import OPProductionService
+from apps.common.repositories.op_common_repository import OPCommonRepository
 from apps.stamping.models.stamping_machine_type import CALANDRA_MACHINE_TYPE_ID
 from apps.stamping.repositories.audit_record_repository import AuditRecordRepository
 from apps.stamping.services.op_stamping_service import OPStampingService
 
 logger = logging.getLogger(__name__)
+
+# ERP-derived TP (cutting/stamping) status values exposed to the frontend.
+TP_COMPLETED = "completed"
+TP_IN_PROGRESS = "in_progress"
+TP_PENDING = "pending"
+TP_NOT_FOUND = "tp_not_found"
+TP_ORDER_NOT_FOUND = "order_not_found"
+TP_UNAVAILABLE = "unavailable"
 
 
 class AuditRecordService:
@@ -97,9 +106,94 @@ class AuditRecordService:
         return bool(data) and data.get("machineTypeId") == CALANDRA_MACHINE_TYPE_ID
 
     @staticmethod
+    def reduce_tp_status(rows) -> str:
+        """Status of one TP group (cutting or stamping) from ERP rows only."""
+        if not rows:
+            return TP_NOT_FOUND
+        if all(r.get("isCompleted") for r in rows):
+            return TP_COMPLETED
+        if sum(r.get("qtyCompleted") or 0 for r in rows) == 0:
+            return TP_PENDING
+        return TP_IN_PROGRESS
+
+    @staticmethod
+    def reduce_tp_tracking(rows):
+        """Quantities of one TP group as a single camelCase dict (None when the group has no
+        rows). A single row (cutting, CR001) is returned as-is; several stamping work centers
+        are summed and complete only when all of them are."""
+        if not rows:
+            return None
+        return {
+            "qtyToExecute": sum(r.get("qtyToExecute") or 0 for r in rows),
+            "qtyCompleted": sum(r.get("qtyCompleted") or 0 for r in rows),
+            "isCompleted": all(r.get("isCompleted") for r in rows),
+            "operation": rows[0].get("operation"),
+        }
+
+    @staticmethod
+    def tracking_payload(tracking):
+        """API shape of a tracking dict (snake_case), or None."""
+        if not tracking:
+            return None
+        return {
+            "qty_to_execute": tracking.get("qtyToExecute"),
+            "qty_completed": tracking.get("qtyCompleted"),
+            "is_completed": tracking.get("isCompleted"),
+            "operation": tracking.get("operation"),
+        }
+
+    @staticmethod
+    def tp_statuses(keys) -> dict:
+        """Maps each (op_type, op_number) to the cutting/stamping TP status and tracking
+        (`cut_tp_status`, `stamping_tp_status`, `cut_tracking`, `stamping_tracking`) using ONE
+        SP call. Any failure yields "unavailable" so the audit page never breaks."""
+        keys = list(dict.fromkeys(keys))
+
+        def blank(status):
+            return {
+                "cut_tp_status": status, "stamping_tp_status": status,
+                "cut_tracking": None, "stamping_tracking": None,
+            }
+
+        result = {key: blank(TP_UNAVAILABLE) for key in keys}
+        if not keys:
+            return result
+        try:
+            payload = json.dumps([{"docType": t, "docNumber": int(n)} for t, n in keys])
+            entries = OPCommonRepository.get_trazabilidad_op_lote_json(payload) or []
+            for entry in entries:
+                key = (entry.get("docType"), int(entry.get("docNumber")))
+                if key not in result:
+                    continue
+                if not entry.get("orderFound"):
+                    result[key] = blank(TP_ORDER_NOT_FOUND)
+                    continue
+                cutting, stamping = entry.get("cutting"), entry.get("stamping")
+                result[key] = {
+                    "cut_tp_status": AuditRecordService.reduce_tp_status(cutting),
+                    "stamping_tp_status": AuditRecordService.reduce_tp_status(stamping),
+                    "cut_tracking": AuditRecordService.reduce_tp_tracking(cutting),
+                    "stamping_tracking": AuditRecordService.reduce_tp_tracking(stamping),
+                }
+        except Exception:
+            logger.warning("TP batch tracking lookup failed", exc_info=True)
+            return {key: blank(TP_UNAVAILABLE) for key in keys}
+        return result
+
+    @staticmethod
     def status_for_document(op_type, op_number) -> dict:
         """Audit state of an OP, without the per-color detail."""
         audit_record = AuditRecordRepository.find_by_document(op_type, op_number)
+        tp = AuditRecordService.tp_statuses([(op_type, op_number)])[(op_type, op_number)]
+        cut, stamping = tp["cut_tracking"], tp["stamping_tracking"]
+        erp = {
+            "cut_tp_status": tp["cut_tp_status"],
+            "cut_completed": cut["isCompleted"] if cut else None,
+            "cut_tracking": AuditRecordService.tracking_payload(cut),
+            "stamping_tp_status": tp["stamping_tp_status"],
+            "stamping_completed": stamping["isCompleted"] if stamping else None,
+            "stamping_tracking": AuditRecordService.tracking_payload(stamping),
+        }
 
         if not audit_record:
             return {
@@ -108,6 +202,7 @@ class AuditRecordService:
                 "total_ordered_quantity": None,
                 "total_audited_quantity": None,
                 "matches_total": None,
+                **erp,
             }
 
         return {
@@ -116,6 +211,7 @@ class AuditRecordService:
             "total_ordered_quantity": audit_record.total_ordered_quantity,
             "total_audited_quantity": audit_record.total_audited_quantity,
             "matches_total": audit_record.matches_total,
+            **erp,
         }
 
     @staticmethod
@@ -124,11 +220,12 @@ class AuditRecordService:
 
     @staticmethod
     def attach_cut_tracking(records) -> None:
-        """Sets `cut_tracking` (dict or None) on each record, one SP call per
-        distinct OP. Swap the loop for a batch query if this gets slow."""
-        cache = {}
+        """Sets the ERP cutting/stamping TP status and tracking on each record with ONE SP call
+        for the whole page (ERP data only, never audit data)."""
+        statuses = AuditRecordService.tp_statuses([(r.op_type, r.op_number) for r in records])
         for record in records:
-            key = (record.op_type, record.op_number)
-            if key not in cache:
-                cache[key] = OPProductionService.get_cut_tracking(*key)
-            record.cut_tracking = cache[key]
+            tp = statuses[(record.op_type, record.op_number)]
+            record.cut_tp_status = tp["cut_tp_status"]
+            record.stamping_tp_status = tp["stamping_tp_status"]
+            record.cut_tracking = tp["cut_tracking"]
+            record.stamping_tracking = tp["stamping_tracking"]
