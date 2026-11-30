@@ -44,7 +44,7 @@ STAMPING_COLUMNS = [
     ("avg_stamped_pieces", *_same("avg_stamped_pieces")),
     ("minutos_producidos", *_same("minutos_producidos")),
     ("minutos_instalados", *_same("minutos_instalados")),
-    ("productividad",    *_same("productividad")),
+    ("productividad",    "Eficiencia Productiva", _same("productividad")[1]),
     (PRODUCTIVITY_PCT,   "Productividad (%)",
      "Porcentaje de las horas transcurridas no consumido por pausas ni minutos adicionales (fórmula de Excel)."),
     ("efficiency",      *_same("efficiency")),

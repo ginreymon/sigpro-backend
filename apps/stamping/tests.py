@@ -211,8 +211,18 @@ class StampingEfficiencyExportProductivityTests(SimpleTestCase):
 
     def test_formatting_and_recalculation_on_open(self):
         ws, workbook_xml = self._sheet([(8, 60, 30)])
-        self.assertEqual(ws["X2"].number_format, "0.00")
+        self.assertEqual(ws["X2"].number_format, "General")
         self.assertEqual(ws["X2"].border.left.style, ws["W2"].border.left.style)
         self.assertIsNotNone(ws["X2"].border.left.style)
         self.assertEqual(ws.column_dimensions["X"].width, max(len("Productividad (%)") + 4, 14))
         self.assertIn(b'fullCalcOnLoad="1"', workbook_xml)
+
+    def test_sql_productividad_column_is_shown_as_eficiencia_productiva(self):
+        ws, _ = self._sheet([(8, 60, 30)])
+        self.assertEqual(ws["W1"].value, "Eficiencia Productiva")
+        self.assertFalse(ws.column_dimensions["W"].hidden)
+        header = {c.value: c.column_letter for c in ws[1]}
+        self.assertEqual((header["Minutos Producidos"], header["Minutos Instalados"]), ("U", "V"))
+        self.assertEqual(ws["W2"].value, '=IF(N(V2)>0,U2/V2,"")')
+        self.assertEqual(ws["W2"].number_format, "General")
+        self.assertFalse(ws.column_dimensions["X"].hidden)

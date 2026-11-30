@@ -16,6 +16,9 @@ from apps.production.reports.productivity_columns import RECORD_DESCRIPTIONS, RE
 from apps.stamping.reports.stamping_columns import PRODUCTIVITY_PCT, STAMPING_COLUMNS, STAMPING_LABELS, STAMPING_RECORD_FIELDS
 
 
+FORMULA_FIELDS = (PRODUCTIVITY_PCT, "productividad")  # written as Excel formulas, not values
+
+
 def _num(value):
     try:
         return None if value in (None, "") else float(value)
@@ -80,14 +83,17 @@ def _build_efficiency_sheet(wb, rows: list[dict]):
                 # N() reads the "" of empty cells as 0; no formula error on a zero/empty elapsed time.
                 d, p, n = (f"{col[f]}{row_idx}" for f in ("elapsed_hours", "total_break_minutes", "additional_minutes"))
                 value = f'=IF(N({d})>0,({d}-(N({p})+N({n}))/60)/{d}*100,"")'
+            elif field == "productividad":
+                u, v = (f"{col[f]}{row_idx}" for f in ("minutos_producidos", "minutos_instalados"))
+                value = f'=IF(N({v})>0,{u}/{v},"")'
             else:
                 value = _fmt(field, record.get(field))
             cell = ws.cell(row=row_idx, column=col_idx, value=value)
             cell.font = _CELL_FONT
             cell.border = _CELL_BORDER
-            cell.alignment = _CENTER if isinstance(value, (int, float)) or field == PRODUCTIVITY_PCT else _LEFT
-            if field == PRODUCTIVITY_PCT:
-                cell.number_format = "0.00"
+            cell.alignment = _CENTER if isinstance(value, (int, float)) or field in FORMULA_FIELDS else _LEFT
+            if field in FORMULA_FIELDS:
+                cell.number_format = "General"  # exact formula result, no rounding
             elif isinstance(value, float):
                 cell.number_format = "General"
     for col_idx, field in enumerate(fields, start=1):
