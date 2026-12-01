@@ -10,6 +10,7 @@ class BaseProductivityService:
 
     repository = None
     module_model = None
+    area_model = None  # ProductionArea; set by subclasses (`common` must not import `production`)
     is_stamping: bool = False
 
     @classmethod
@@ -84,3 +85,36 @@ class BaseProductivityService:
             corrected_start, corrected_end,
             module_id=module_id, shift_id=shift_id, employee_id=employee_id,
         )
+
+    @classmethod
+    def get_efficiency_report(cls, start_date: str, end_date: str, module_id=None, shift_id=None, employee_id=None, core_module_id=None):
+        data = cls.repository.get_efficiency_report(start_date, end_date, module_id, shift_id, employee_id)
+        return cls._filter_by_module(data, "module_id", core_module_id)
+
+    @classmethod
+    def get_records_report(cls, start_date: str, end_date: str, module_id=None, shift_id=None, employee_id=None, core_module_id=None):
+        data = cls.repository.get_records_report(start_date, end_date, module_id, shift_id, employee_id)
+        return cls._filter_by_module(data, "id_modulo", core_module_id)
+
+    @classmethod
+    def _filter_by_module(cls, data: list[dict], module_key: str, core_module_id=None) -> list[dict]:
+        """Same module scoping for every report: stamping machines only (when stamping) and optional core module."""
+        if cls.is_stamping:
+            # fn_asignacion_modulos spans every module: keep only stamping machines
+            # regardless of the (client-supplied, optional) core_module_id.
+            stamping_module_ids = cls.module_ids()
+            data = [row for row in data if row.get(module_key) in stamping_module_ids]
+
+        if core_module_id is None:
+            return data
+
+        core_module_by_id = dict(
+            cls.module_model.objects.values_list("id", "location__core_module_id")
+        )
+        return [row for row in data if core_module_by_id.get(row.get(module_key)) == core_module_id]
+
+    @classmethod
+    def get_area_name(cls, core_module_id: int | None) -> str | None:
+        if core_module_id is None:
+            return None
+        return cls.area_model.objects.filter(core_module_id=core_module_id).values_list("name", flat=True).first()
