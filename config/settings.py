@@ -310,6 +310,10 @@ EMAIL_PROVIDER = env('EMAIL_PROVIDER', default='microsoft_graph')
 MICROSOFT_TENANT_ID = env('MICROSOFT_TENANT_ID', default='')
 MICROSOFT_CLIENT_ID = env('MICROSOFT_CLIENT_ID', default='')
 MICROSOFT_CLIENT_SECRET = env('MICROSOFT_CLIENT_SECRET', default='')
+# Microsoft login (OAuth) may use its own app registration, separate from the email app above.
+# Falls back to the email app credentials when not set.
+MICROSOFT_LOGIN_CLIENT_ID = env('MICROSOFT_LOGIN_CLIENT_ID', default=MICROSOFT_CLIENT_ID)
+MICROSOFT_LOGIN_CLIENT_SECRET = env('MICROSOFT_LOGIN_CLIENT_SECRET', default=MICROSOFT_CLIENT_SECRET)
 MICROSOFT_SENDER_EMAIL = env('MICROSOFT_SENDER_EMAIL', default='')
 EMAIL_TIMEOUT = env.int('EMAIL_TIMEOUT', default=15)
 EMAIL_TOKEN_CACHE_SECONDS = env.int('EMAIL_TOKEN_CACHE_SECONDS', default=3300)

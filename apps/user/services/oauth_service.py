@@ -56,8 +56,8 @@ def _provider_config(provider: str) -> dict | None:
         base = f"https://login.microsoftonline.com/{tenant}"
         return {
             "enabled": settings.MICROSOFT_LOGIN_ENABLED and tenant.lower() not in _OPEN_TENANTS,
-            "client_id": settings.MICROSOFT_CLIENT_ID,
-            "client_secret": settings.MICROSOFT_CLIENT_SECRET,
+            "client_id": settings.MICROSOFT_LOGIN_CLIENT_ID,
+            "client_secret": settings.MICROSOFT_LOGIN_CLIENT_SECRET,
             "authorize_url": f"{base}/oauth2/v2.0/authorize",
             "token_url": f"{base}/oauth2/v2.0/token",
             "jwks_url": f"{base}/discovery/v2.0/keys",
