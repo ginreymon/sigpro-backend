@@ -403,7 +403,7 @@ class AuthViewSet(viewsets.ViewSet):
         # the email login). The answer is identical in every case, so nothing is revealed.
         matches = list(User.objects.filter(email__iexact=email, is_active=True)[:2])
         if len(matches) == 1:
-            password_reset_service.send_reset_email(matches[0])
+            password_reset_service.send_reset_email(matches[0], request.headers.get("Origin"))
 
         return Response({"message": "Si el correo está registrado, recibirá las instrucciones."})
 

@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import logging
 import secrets
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from django.conf import settings
 from django.core.cache import caches
@@ -29,13 +29,22 @@ def _digest(value: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), f"pwreset:{value}".encode(), hashlib.sha256).hexdigest()
 
 
-def _reset_link(token: str) -> str:
-    base = (settings.PASSWORD_RESET_FRONTEND_URL or settings.OAUTH_FRONTEND_URL).rstrip("/")
+def _reset_link(token: str, origin: str | None = None) -> str:
+    # The browser origin that requested the link wins, but only when it is trusted (CORS list or a
+    # host Django already serves): a forged Origin header must never put a foreign host in the email.
+    origin = (origin or "").rstrip("/")
+    parsed = urlparse(origin)
+    trusted = origin in {o.rstrip("/") for o in settings.CORS_ALLOWED_ORIGINS} or (
+        parsed.scheme in ("http", "https") and parsed.hostname in settings.ALLOWED_HOSTS
+    )
+    base = origin if trusted else (settings.PASSWORD_RESET_FRONTEND_URL or settings.OAUTH_FRONTEND_URL).rstrip("/")
     return f"{base}/reset-password?token={quote(token)}"
 
 
-def send_reset_email(user) -> str:
+def send_reset_email(user, origin: str | None = None) -> str:
     """Creates a token (replacing any previous one of the user) and emails the link.
+
+    ``origin`` is the requesting frontend origin; it builds the link when trusted.
 
     Returns "sent", "cooldown" (a link was sent less than PASSWORD_RESET_RESEND_SECONDS ago)
     or "send_failed".
@@ -58,7 +67,7 @@ def send_reset_email(user) -> str:
         user.email,
         "Restablecer contraseña SIGPRO",
         template="password_reset",
-        context={"link": _reset_link(token), "minutes": max(1, ttl // 60)},
+        context={"link": _reset_link(token, origin), "minutes": max(1, ttl // 60)},
     )
     if not result.success:
         cache.delete_many([f"pwr:{digest}", f"pwr_u:{user.pk}", f"pwr_cd:{user.pk}"])
