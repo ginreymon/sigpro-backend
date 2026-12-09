@@ -29,47 +29,57 @@ Email-safe: tables, inline styles, no JavaScript, no external stylesheets or fon
       .container{width:100% !important;}
       .outer{padding:16px 8px !important;}
       .px{padding-left:20px !important;padding-right:20px !important;}
+      .brand-sub{display:inline !important;}
       .h1{font-size:26px !important;}
       .code{font-size:28px !important;letter-spacing:4px !important;}
       .btn-td,.btn-td a{display:block !important;width:100% !important;box-sizing:border-box;}
     }
+    @media (max-width:375px){
+      .outer{padding:12px 6px !important;}
+      .px{padding-left:16px !important;padding-right:16px !important;}
+      .h1{font-size:24px !important;}
+      .code{font-size:24px !important;letter-spacing:2px !important;}
+    }
+    .btn-td a:active{opacity:.85;}
     @media (prefers-color-scheme: dark){
-      .bg-page{background-color:#0f1020 !important;}
-      .bg-card{background-color:#1a1b2e !important;}
+      .bg-page{background-color:#07080f !important;}
+      .bg-card{background-color:#1c1d33 !important;}
       .bg-brand{background-color:#180393 !important;}
       .bg-btn{background-color:#6355d8 !important;}
       .bg-soft{background-color:#25264a !important;}
       .bg-warn{background-color:#3a2a10 !important;}
       .bd-soft{border-color:#3a3b66 !important;}
       .text-warn{color:#ffc766 !important;}
-      .text-brand,.text-brand2{color:#bdb6f5 !important;}
+      .text-brand,.text-brand2{color:#c9c3f8 !important;}
+      .text-brand-sub{color:#b3abf1 !important;}
       .text-body{color:#d1d5db !important;}
       .text-heading{color:#f9fafb !important;}
       .text-slate{color:#b6bcc8 !important;}
-      .text-muted{color:#9ca3af !important;}
-      .text-faint{color:#8b92a1 !important;}
+      .text-muted{color:#b4bac6 !important;}
+      .text-faint{color:#a6adbb !important;}
       .text-white{color:#ffffff !important;}
       .text-lavender{color:#cfc9f7 !important;}
     }
-    [data-ogsb] .bg-page{background-color:#0f1020 !important;}
-    [data-ogsb] .bg-card{background-color:#1a1b2e !important;}
+    [data-ogsb] .bg-page{background-color:#07080f !important;}
+    [data-ogsb] .bg-card{background-color:#1c1d33 !important;}
     [data-ogsb] .bg-brand{background-color:#180393 !important;}
     [data-ogsb] .bg-btn{background-color:#6355d8 !important;}
     [data-ogsb] .bg-soft{background-color:#25264a !important;}
     [data-ogsb] .bg-warn{background-color:#3a2a10 !important;}
     [data-ogsc] .text-warn{color:#ffc766 !important;}
-    [data-ogsc] .text-brand,[data-ogsc] .text-brand2{color:#bdb6f5 !important;}
+    [data-ogsc] .text-brand,[data-ogsc] .text-brand2{color:#c9c3f8 !important;}
+    [data-ogsc] .text-brand-sub{color:#b3abf1 !important;}
     [data-ogsc] .text-body{color:#d1d5db !important;}
     [data-ogsc] .text-heading{color:#f9fafb !important;}
     [data-ogsc] .text-slate{color:#b6bcc8 !important;}
-    [data-ogsc] .text-muted{color:#9ca3af !important;}
-    [data-ogsc] .text-faint{color:#8b92a1 !important;}
+    [data-ogsc] .text-muted{color:#b4bac6 !important;}
+    [data-ogsc] .text-faint{color:#a6adbb !important;}
     [data-ogsc] .text-white{color:#ffffff !important;}
     [data-ogsc] .text-lavender{color:#cfc9f7 !important;}
   </style>
 </head>
-<body class="bg-page" style="margin:0;padding:0;background-color:#f8f9fc;font-family:Arial,Helvetica,sans-serif;color:#374151;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-page" style="background-color:#f8f9fc;border:none;">
+<body class="bg-page" style="margin:0;padding:0;background-color:#e9ebf5;font-family:Arial,Helvetica,sans-serif;color:#374151;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-page" style="background-color:#e9ebf5;border:none;">
     <tr>
       <td class="outer" align="center" style="padding:32px 12px;">
         <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="border:none;"><tr><td><![endif]-->
@@ -81,7 +91,7 @@ Email-safe: tables, inline styles, no JavaScript, no external stylesheets or fon
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border:none;">
                 <tr>
                   <td class="bg-brand text-white" width="32" height="32" align="center" valign="middle" style="width:32px;height:32px;background-color:#180393;border-radius:4px;color:#ffffff;font-weight:700;font-size:16px;line-height:32px;font-family:Arial,Helvetica,sans-serif;">S</td>
-                  <td class="text-brand" valign="middle" style="padding-left:10px;color:#180393;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:18px;font-weight:700;letter-spacing:0.4px;"><span style="font-size:13px;line-height:18px;font-weight:700;letter-spacing:0.4px;">SIGPRO</span><span style="font-size:13px;line-height:18px;font-weight:700;letter-spacing:0.4px;"> &mdash; SISTEMA INTEGRAL DE GESTIÓN DE PRODUCCIÓN</span></td>
+                  <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;"><span class="text-brand" style="font-size:14px;line-height:20px;font-weight:700;letter-spacing:0.2px;color:#180393;">SIGPRO</span><span class="text-brand-sub" style="font-size:14px;line-height:20px;font-weight:300;letter-spacing:0.2px;color:#3d2fb5;margin-left:8px;">&nbsp;SISTEMA INTEGRAL DE GESTIÓN DE PRODUCCIÓN</span></td>
                 </tr>
               </table>
             </td>
@@ -103,7 +113,7 @@ Email-safe: tables, inline styles, no JavaScript, no external stylesheets or fon
 
                 <!-- Body -->
                 <tr>
-                  <td class="px text-body wrap" style="padding:28px 40px 36px 40px;font-size:15px;line-height:1.65;color:#374151;font-family:Arial,Helvetica,sans-serif;">
+                  <td class="px text-body wrap" style="padding:28px 40px 36px 40px;font-size:15px;line-height:1.65;color:#1f2937;font-family:Arial,Helvetica,sans-serif;">
                     {% block content %}{% endblock %}
                   </td>
                 </tr>
@@ -114,7 +124,7 @@ Email-safe: tables, inline styles, no JavaScript, no external stylesheets or fon
 
           <!-- Footer -->
           <tr>
-            <td class="text-faint" align="center" style="padding:20px 8px 0 8px;text-align:center;font-size:12px;line-height:1.5;color:#6b7280;font-family:Arial,Helvetica,sans-serif;">
+            <td class="text-faint" align="center" style="padding:20px 8px 0 8px;text-align:center;font-size:12px;line-height:1.5;color:#4b5563;font-family:Arial,Helvetica,sans-serif;">
               {% block footer %}Este es un mensaje automático de SIGPRO. Por favor no responda a este correo.{% endblock %}<br>
               © {% now "Y" %} SIGPRO · Sistema Integral de Gestión de Producción · REYMON
             </td>
