@@ -11,8 +11,8 @@ action_url / action_label (optional).
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-soft" style="margin-top:20px;background-color:#ebe9fb;border-radius:12px;border-collapse:separate;">
     {% for label, value in details %}
     <tr>
-      <td class="text-slate{% if not forloop.last %} bd-soft{% endif %}" width="40%" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #cfc9f0;{% endif %}font-size:13px;font-weight:600;color:#4b5563;">{{ label }}</td>
-      <td class="text-heading{% if not forloop.last %} bd-soft{% endif %}" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #cfc9f0;{% endif %}font-size:15px;color:#111827;">{{ value }}</td>
+      <td class="stack stack-l text-slate{% if not forloop.last %} bd-soft{% endif %}" width="40%" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #cfc9f0;{% endif %}font-size:13px;font-weight:600;color:#4b5563;">{{ label }}</td>
+      <td class="stack stack-v text-heading{% if not forloop.last %} bd-soft{% endif %}" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #cfc9f0;{% endif %}font-size:15px;color:#111827;">{{ value }}</td>
     </tr>
     {% endfor %}
   </table>
