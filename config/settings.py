@@ -303,6 +303,14 @@ SIESA_TEP_OPERATION_CENTER_ID = env('SIESA_TEP_OPERATION_CENTER_ID', default='00
 # Minimum TEP consecutive: the next document number is max(last stored + 1, this value).
 SIESA_TEP_DOCUMENT_NUMBER_START = env.int('SIESA_TEP_DOCUMENT_NUMBER_START', default=1)
 
+# Reversible URL-id encryption (apps.common.services.id_cipher, AES-256-GCM).
+# ID_CIPHER_KEYS: "1:<base64 of 32 bytes>,2:<...>" (versioned keyring; never reuse SECRET_KEY).
+# Missing keys raise ImproperlyConfigured on first use unless DEBUG is on.
+ID_CIPHER_KEYS = env('ID_CIPHER_KEYS', default='')
+ID_CIPHER_ACTIVE_VERSION = env.int('ID_CIPHER_ACTIVE_VERSION', default=0)  # 0 = highest version
+# Transition: also accept plain numeric ids where decode_id_param is used.
+ID_CIPHER_ACCEPT_LEGACY_IDS = env.bool('ID_CIPHER_ACCEPT_LEGACY_IDS', default=True)
+
 # Centralized email service (email_service app, Microsoft Graph). Disabled by default:
 # if not enabled/configured, send_email() logs and returns a failed result; startup is unaffected.
 EMAIL_SERVICE_ENABLED = env.bool('EMAIL_SERVICE_ENABLED', default=False)
