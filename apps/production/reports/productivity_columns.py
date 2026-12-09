@@ -138,6 +138,7 @@ RECORD_COLUMNS = [
     ("hora_registro", "Hora Registro", "Fecha y hora local (UTC-5) en que se inició el registro."),
     ("cantidad_ordenada",   *_same_as("total_ordered")),
     ("cantidad_completada", *_same_as("total_completed")),
+    ("cantidad_bajas", *_same_as("total_scrap")),
     ("cantidad_rechazada_saldos", *_same_as("total_rejected")),
     ("piezas_ordenadas", "Piezas Ordenadas",
      "Estampación: piezas a estampar del registro (unidades ordenadas x piezas por unidad de la referencia)."),

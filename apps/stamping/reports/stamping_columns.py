@@ -35,8 +35,9 @@ STAMPING_COLUMNS = [
     ("total_break_minutes", *_same("total_break_minutes")),
     ("breaks",           *_same("breaks")),
     ("pieces_produced",  "Piezas Producidas", "Cantidades completadas convertidas en piezas."),
-    ("target_pieces",    "Meta Piezas",
-     "Piezas que se debían estampar según tiempo neto, SAM y operarios efectivos."),
+    ("target_pieces",    "Piezas Meta",
+     "Piezas que se debían estampar en la jornada: Meta Unidades (según tiempo neto, SAM y operarios efectivos) "
+     "multiplicada por las piezas a estampar por unidad de la referencia."),
     ("avg_stamped_pieces", *_same("avg_stamped_pieces")),
     ("minutos_producidos", *_same("minutos_producidos")),
     ("minutos_instalados", *_same("minutos_instalados")),
