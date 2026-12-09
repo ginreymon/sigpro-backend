@@ -15,6 +15,7 @@ class EmployeeLocal(TimeAuditModel, ActiveModel, LocalBaseModel):
     cost_center_description = models.CharField(max_length=255, blank=True, null=True)
     cost_group_id = models.CharField(max_length=50, blank=True, null=True)
     cost_group_description = models.CharField(max_length=255, blank=True, null=True)
+    is_satellite = models.BooleanField(default=False, db_default=False)
    
     @property
     def has_account(self):
