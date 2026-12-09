@@ -20,7 +20,7 @@ STAMPING_COLUMNS = [
     ("module_location", *_same("module_location")),
     ("shift_start_utc",  *_same("shift_start_utc")),
     ("ended_at",         *_same("ended_at")),
-    ("elapsed_hours",    "Horas Transcurridas", "Horas entre el inicio y el fin de la jornada."),
+    ("elapsed_hours",    *_same("session_duration_hours")),
     ("module_number",    *_same("module_number")),
     ("module_name",      *_same("module_name")),
     ("shift_label",      *_same("shift_label")),
@@ -50,6 +50,7 @@ STAMPING_LABELS = {key: label for key, label, _ in STAMPING_COLUMNS}
 # "Detalle registros" sheet: fn_reporte_registros columns, in the order requested for Stamping.
 STAMPING_RECORD_FIELDS = [
     "id_registro", "area", "horario", "fecha", "hora_registro", "documento", "referencia", "sam",
+    "piezas_ordenadas", "piezas_completadas",
     "maquina", "numero_modulo", "operarios", "minutos_pausas", "detalle_pausas",
     "total_minutos_adicionales", "tiempos_adicionales",
 ]
