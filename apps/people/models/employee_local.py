@@ -16,6 +16,8 @@ class EmployeeLocal(TimeAuditModel, ActiveModel, LocalBaseModel):
     cost_group_id = models.CharField(max_length=50, blank=True, null=True)
     cost_group_description = models.CharField(max_length=255, blank=True, null=True)
     is_satellite = models.BooleanField(default=False, db_default=False)
+    # First address of the ERP contact; only filled by sp_sync_satelites.
+    email = models.CharField(max_length=255, blank=True, null=True)
    
     @property
     def has_account(self):
