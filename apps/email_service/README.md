@@ -14,7 +14,7 @@ apps/email_service/
   services/
     email_sender.py              # send_email()  <- the only thing consumers import
     template_renderer.py         # render_template()
-  templates/emails/              # base.html + one template per purpose
+  templates/emails/              # base.html (layout, light/dark), _button/_callout includes, one template per purpose
 ```
 
 Consumers depend only on `send_email`. To add a provider (or another auth method), implement `EmailProvider`, add it to `PROVIDERS`, add its required settings to `config.REQUIRED_SETTINGS`, and set `EMAIL_PROVIDER`. No consumer changes.
@@ -84,7 +84,7 @@ Graph's `sendMail` accepts file attachments up to ~3 MB each inline (4 MB total 
 
 1. Create `templates/emails/<purpose>.html`.
 2. Start with `{% extends "emails/base.html" %}` and override `title`, `header`, `content`, `footer` blocks.
-3. Use **inline styles** and table layout only (email clients ignore `<style>`/flex/grid). Document the expected context in a `{% comment %}`.
+3. Use **inline styles** and table layout only (email clients ignore flex/grid). Add the matching `text-*`/`bg-*` class to each colored element so dark mode (defined once in `base.html`) applies. Reuse `{% include "emails/_button.html" with url=... label=... %}` and `{% include "emails/_callout.html" with title=... text=... %}`. Document the expected context in a `{% comment %}`.
 4. Use it with `template='<purpose>'`. No registration needed: the app is in `INSTALLED_APPS` with `APP_DIRS=True`, so Django finds it by name.
 
 Included examples: `notification.html` (generic notice with optional detail table and button), `welcome.html` (per-user greeting).

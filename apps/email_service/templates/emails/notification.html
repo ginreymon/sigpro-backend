@@ -4,26 +4,18 @@ Generic notification. Context: title (str), message (str), details (optional lis
 action_url / action_label (optional).
 {% endcomment %}
 {% block title %}{{ title }}{% endblock %}
-{% block heading %}<h1 class="h1 text-white" style="margin:0;font-size:36px;line-height:1.15;font-weight:800;color:#ffffff;font-family:'Hanken Grotesk',Arial,sans-serif;">{{ title }}</h1>{% endblock %}
+{% block heading %}<h1 class="h1 text-white" style="margin:0;font-size:32px;line-height:1.15;font-weight:800;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">{{ title }}</h1>{% endblock %}
 {% block content %}
   <p class="text-body" style="margin:0;font-size:15px;line-height:1.65;color:#374151;">{{ message }}</p>
   {% if details %}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-soft" style="margin-top:20px;background-color:#f6f5ff;border-radius:12px;border-collapse:separate;">
     {% for label, value in details %}
     <tr>
-      <td class="text-slate" width="40%" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:13px;font-weight:600;color:#4b5563;">{{ label }}</td>
-      <td class="text-heading" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:15px;color:#111827;">{{ value }}</td>
+      <td class="text-slate{% if not forloop.last %} bd-soft{% endif %}" width="40%" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:13px;font-weight:600;color:#4b5563;">{{ label }}</td>
+      <td class="text-heading{% if not forloop.last %} bd-soft{% endif %}" valign="top" style="padding:11px 16px;{% if not forloop.last %}border-bottom:1px solid #e3e0fb;{% endif %}font-size:15px;color:#111827;">{{ value }}</td>
     </tr>
     {% endfor %}
   </table>
   {% endif %}
-  {% if action_url %}
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;border:none;">
-    <tr>
-      <td class="bg-btn" align="center" style="background-color:#180393;border-radius:12px;">
-        <a href="{{ action_url }}" class="text-white" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">{{ action_label|default:"Ver en SIGPRO" }}</a>
-      </td>
-    </tr>
-  </table>
-  {% endif %}
+  {% if action_url %}{% include "emails/_button.html" with url=action_url label=action_label|default:"Ver en SIGPRO" %}{% endif %}
 {% endblock %}
