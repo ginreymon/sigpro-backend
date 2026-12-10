@@ -247,6 +247,9 @@ class AuthViewSet(viewsets.ViewSet):
 
         try:
             refresh = RefreshToken(refresh_token)
+            # A deactivated user must not keep renewing tokens until the refresh token expires.
+            if not User.objects.filter(pk=refresh["user_id"], is_active=True).exists():
+                raise TokenError("Usuario inactivo")
             access = str(refresh.access_token)
 
             # ROTATE_REFRESH_TOKENS: issue a new refresh token on every refresh.
