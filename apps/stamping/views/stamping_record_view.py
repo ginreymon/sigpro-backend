@@ -1,9 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
 from apps.production.views.op_record_view import OpRecordViewSet
-from apps.stamping.models.additional_stamping_time import AdditionalStampingTime
 from apps.stamping.models.stamping_record import StampingRecord
-from apps.stamping.models.stamping_reference_sam import StampingReferenceSam
+from apps.stamping.repositories.stamping_record_repository import StampingRecordRepository
 from apps.stamping.serializers import StampingRecordSerializer
 from core import option_keys as opt
 
@@ -32,10 +31,7 @@ def _additional_times_extra_seconds(records) -> float:
     if not counts_by_id:
         return 0.0
 
-    standard_times = dict(
-        AdditionalStampingTime.objects.filter(id__in=counts_by_id.keys())
-        .values_list('id', 'standard_time_minutes')
-    )
+    standard_times = StampingRecordRepository.standard_minutes_by_additional_time(counts_by_id.keys())
     total_minutes = sum(
         (Decimal(str(standard_times.get(item_id) or 0)) * count for item_id, count in counts_by_id.items()),
         Decimal('0'),
@@ -66,10 +62,7 @@ class StampingRecordViewSet(OpRecordViewSet):
         """SAM per record: stamping_reference_sam (id) -> StampingReferenceSam.sam.
         Stamping has no scrap/rejected: total == completed."""
         ids = {r.get('stamping_reference_sam') for r in records if isinstance(r, dict)}
-        sam_by_id = dict(
-            StampingReferenceSam.objects.filter(id__in=[x for x in ids if x is not None])
-            .values_list('id', 'sam')
-        )
+        sam_by_id = StampingRecordRepository.sam_by_reference_id(ids)
         lines = []
         for r in records:
             try:
