@@ -1,12 +1,10 @@
 from rest_framework import serializers
 from apps.user.serializers.permission_serializer import PermissionSerializer
 from core.serializers.option_serializer import OptionSerializer
-from core.models.group_option import GroupOption
-from core.models.option import Option
+from apps.user.repositories.group_repository import GroupRepository
+from apps.user.services import group_service
 from core.permissions import other_role_managers, roles_option_ids
-from core.models.role_home_view import RoleHomeView
 from django.contrib.auth.models import Group
-from django.db import transaction
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -27,13 +25,9 @@ class GroupSerializer(serializers.ModelSerializer):
     def validate_option_ids(self, value):
         """Drop duplicates and reject unknown/inactive options (already assigned ones are tolerated)."""
         ids = list(dict.fromkeys(value))
-        allowed = set(
-            Option.objects.filter(id__in=ids, state=True, module__state=True).values_list("id", flat=True)
-        )
+        allowed = GroupRepository.active_option_ids(ids)
         if self.instance is not None:
-            allowed |= set(
-                GroupOption.objects.filter(group=self.instance, option_id__in=ids).values_list("option_id", flat=True)
-            )
+            allowed |= GroupRepository.assigned_option_ids(self.instance, ids)
         invalid = [i for i in ids if i not in allowed]
         if invalid:
             raise serializers.ValidationError(f"Opciones inexistentes o inactivas: {invalid}")
@@ -45,7 +39,7 @@ class GroupSerializer(serializers.ModelSerializer):
         if self.instance is None or ids is None:
             return attrs
         roles_ids = set(roles_option_ids())
-        holds_now = GroupOption.objects.filter(group=self.instance, option_id__in=roles_ids).exists()
+        holds_now = GroupRepository.holds_any_option(self.instance, roles_ids)
         if not holds_now or roles_ids & set(ids):
             return attrs
         others = other_role_managers(self.instance)
@@ -55,7 +49,7 @@ class GroupSerializer(serializers.ModelSerializer):
             )
         request = self.context.get("request")
         user = getattr(request, "user", None)
-        if user is not None and user.groups.filter(pk=self.instance.pk).exists()                 and not others.filter(group__user=user).exists():
+        if user is not None and GroupRepository.user_belongs_to(user, self.instance)                 and not others.filter(group__user=user).exists():
             raise serializers.ValidationError(
                 {"option_ids": "No puede quitarse a sí mismo el acceso a Roles."}
             )
@@ -79,45 +73,15 @@ class GroupSerializer(serializers.ModelSerializer):
         link = getattr(obj, "home_view_link", None)
         return link.home_view.label if link else None
 
-    @transaction.atomic
     def create(self, validated_data):
         option_ids = validated_data.pop("option_ids", [])
         home_view_id = validated_data.pop("home_view_id", None)
+        return group_service.create_group(validated_data, option_ids, home_view_id)
 
-        group = Group.objects.create(**validated_data)
-
-        if option_ids:
-            group_options = [
-                GroupOption(group=group, option_id=option_id)
-                for option_id in option_ids
-            ]
-            GroupOption.objects.bulk_create(group_options)
-
-        if home_view_id:
-            RoleHomeView.objects.create(group=group, home_view_id=home_view_id)
-
-        return group
-
-    @transaction.atomic
     def update(self, instance, validated_data):
-        option_ids = validated_data.pop("option_ids", None)
-        home_view_id = validated_data.pop("home_view_id", serializers.empty)
-
-        instance.name = validated_data.get("name", instance.name)
-        instance.save()
-
-        if option_ids is not None:
-            GroupOption.objects.filter(group=instance).delete()
-
-            group_options = [
-                GroupOption(group=instance, option_id=option_id)
-                for option_id in option_ids
-            ]
-            GroupOption.objects.bulk_create(group_options)
-
-        if home_view_id is not serializers.empty:
-            RoleHomeView.objects.filter(group=instance).delete()
-            if home_view_id:
-                RoleHomeView.objects.create(group=instance, home_view_id=home_view_id)
-
-        return instance
+        return group_service.update_group(
+            instance,
+            name=validated_data.get("name"),
+            option_ids=validated_data.pop("option_ids", None),
+            home_view_id=validated_data.pop("home_view_id", group_service.UNSET),
+        )
