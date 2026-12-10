@@ -1,4 +1,4 @@
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 
 from apps.people.models import AuthUserEmployee, EmployeeLocal
 from apps.user.models import PasswordResetToken
@@ -40,6 +40,34 @@ class UserRepository:
             module__state=True,
             group_options__group__in=user.groups.all(),
         ).exists()
+
+    @staticmethod
+    def employee_exists(employee_id) -> bool:
+        return EmployeeLocal.objects.filter(id=employee_id).exists()
+
+    @staticmethod
+    def employee_linked_to_other_user(employee_id, user) -> bool:
+        return AuthUserEmployee.objects.filter(employee_local_id=employee_id).exclude(auth_user=user).exists()
+
+    @staticmethod
+    def email_taken_by_other(email, user) -> bool:
+        return User.objects.filter(email__iexact=email).exclude(id=user.id).exists()
+
+    @staticmethod
+    def group_exists(group_id) -> bool:
+        return Group.objects.filter(id=group_id).exists()
+
+    @staticmethod
+    def replace_employee_link(user, employee_id):
+        """Links the user to the employee (None = unlink) and returns the reloaded user."""
+        AuthUserEmployee.objects.filter(auth_user=user).delete()
+        if employee_id is not None:
+            AuthUserEmployee.objects.create(auth_user=user, employee_local_id=employee_id)
+        return User.objects.get(pk=user.pk)
+
+    @staticmethod
+    def set_group(user, group_id) -> None:
+        user.groups.set([Group.objects.get(id=group_id)])
 
     @staticmethod
     def get_employee_user(id_number):

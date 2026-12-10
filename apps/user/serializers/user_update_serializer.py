@@ -1,9 +1,9 @@
-from django.contrib.auth.models import User, Group
-from django.db import transaction
+from django.contrib.auth.models import User
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
-from apps.people.models import AuthUserEmployee, EmployeeLocal
 from apps.people.serializers import EmployeeLocalSerializer
+from apps.user.repositories.user_repository import UserRepository
+from apps.user.services import user_service
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):
@@ -50,48 +50,30 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         employee_id = attrs.get("employee_local_id")
 
         if employee_id is not None:
-            if not EmployeeLocal.objects.filter(id=employee_id).exists():
+            if not UserRepository.employee_exists(employee_id):
                 raise serializers.ValidationError({"employee_local_id": "El empleado no existe"})
-            if AuthUserEmployee.objects.filter(employee_local_id=employee_id).exclude(auth_user=user).exists():
+            if UserRepository.employee_linked_to_other_user(employee_id, user):
                 raise serializers.ValidationError({"employee_local_id": "El empleado ya tiene un usuario"})
 
         if email:
-            if User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+            if UserRepository.email_taken_by_other(email, user):
                 raise serializers.ValidationError({"email": "El correo ya existe"})
 
         if group_id:
-            if not Group.objects.filter(id=group_id).exists():
+            if not UserRepository.group_exists(group_id):
                 raise serializers.ValidationError({"group_id": "El rol no existe"})
 
         return attrs
 
-    @transaction.atomic
     def update(self, instance, validated_data):
-
-        has_employee = "employee_local_id" in validated_data
+        relink_employee = "employee_local_id" in validated_data
         employee_id = validated_data.pop("employee_local_id", None)
         password = validated_data.pop("password", None)
         group_id = validated_data.pop("group_id", None)
-
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-
-        if password:
-            instance.set_password(password)
-
-        instance.save()
-
-        if has_employee:
-            AuthUserEmployee.objects.filter(auth_user=instance).delete()
-            if employee_id is not None:
-                AuthUserEmployee.objects.create(auth_user=instance, employee_local_id=employee_id)
-            instance = User.objects.get(pk=instance.pk)
-
-        if group_id:
-            group = Group.objects.get(id=group_id)
-            instance.groups.set([group])
-
-        return instance
+        return user_service.update_user(
+            instance, validated_data, password=password,
+            employee_id=employee_id, relink_employee=relink_employee, group_id=group_id,
+        )
 
     def get_employee(self, obj):
 
