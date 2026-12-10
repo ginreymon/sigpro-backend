@@ -11,6 +11,7 @@ from apps.production.services import work_session_service
 from apps.production.services.exceptions import SessionRuleError
 from apps.production.views.session_rule_error_mixin import SessionRuleErrorMixin
 from core import option_keys as opt
+from core.permissions import user_option_keys
 
 
 class ContinueInputSerializer(drf_serializers.Serializer):
@@ -38,7 +39,11 @@ class WorkSessionViewSet(SessionRuleErrorMixin, AuditModelViewSet):
     }
 
     def get_queryset(self):
-        return WorkSessionRepository.detail_queryset()
+        queryset = WorkSessionRepository.detail_queryset()
+        # Only session editors (admins) may reach other operators' sessions.
+        if user_option_keys(self.request.user, self.request).isdisjoint(opt.SESSION_EDITORS_ADMIN):
+            queryset = queryset.filter(user=self.request.user)
+        return queryset
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -114,6 +119,7 @@ class WorkSessionViewSet(SessionRuleErrorMixin, AuditModelViewSet):
                 input_serializer.validated_data.get("apprentice_ids", None),
             )
 
+        self.get_object()  # 404 unless the session is the caller's (or the caller is a session editor)
         new_activity = work_session_service.rotate_activity(pk, request.user, read_input)
 
         return Response(
