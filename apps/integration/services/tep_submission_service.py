@@ -14,16 +14,15 @@ from __future__ import annotations
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.apps import apps as django_apps
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.integration.builders.tep import build_tep_document
 from apps.integration.repositories.op_totals_repository import OPTotalsRepository
+from apps.integration.repositories.tep_repository import RECORD_MODELS, TepRepository
 from apps.integration.models import (
     TepDetail,
-    TepDetailRecord,
     TepSubmission,
     TepSubmissionStatus,
     TepTimeMode,
@@ -39,15 +38,7 @@ _NUMBER_RETRIES = 3
 # El `status` del encabezado de SIESA (0/1/2) se guarda como `document_status`.
 _HEADER_FIELD_ALIASES = {"status": "document_status"}
 
-# origin_id (production_production_area.id) -> modelo de registros ("app.Model").
-# Se resuelve con el registro de apps para que `integration` no importe
-# `production` ni `stamping`.
-RECORD_MODELS = {1: "production.ProductionRecord", 2: "stamping.StampingRecord"}
 STAMPING_ORIGIN_ID = 2
-
-
-def record_model(origin_id: int):
-    return django_apps.get_model(RECORD_MODELS[origin_id])
 
 # Piezas por unidad de cada registro (misma regla que fn_totales_registrados_por_op:
 # producción 1, estampación stamped_pieces del SAM, 1 si es nulo).
@@ -170,10 +161,7 @@ def _validate_item(index: int, detail, reference: dict) -> list[str]:
     fields = ["id", "op_rowid", "op_number", "op_type", "end_time", "tep_submission__status"]
     if origin_id == STAMPING_ORIGIN_ID:
         fields.append("stamping_reference_sam__machine_type_id")
-    records = {
-        record["id"]: record
-        for record in record_model(origin_id).objects.select_for_update().filter(id__in=ids).values(*fields)
-    }
+    records = TepRepository.lock_records(origin_id, ids, fields)
 
     missing = sorted(set(ids) - set(records))
     if missing:
@@ -261,7 +249,7 @@ def _pick_records_sequentially(origin_id: int, ids: list[int], quantity: Decimal
     """
     pieces_field = _PIECES_FIELD[origin_id]
     fields = ["id", "completed_quantity"] + ([pieces_field] if pieces_field else [])
-    rows = record_model(origin_id).objects.filter(id__in=ids).order_by("id").values(*fields)
+    rows = TepRepository.records_by_id_order(origin_id, ids, fields)
     remaining, picked = quantity, []
     for row in rows:
         units = row["completed_quantity"] / Decimal((row.get(pieces_field) if pieces_field else 1) or 1)
@@ -276,7 +264,7 @@ def _mark_records(origin_id: int, ids: list[int], submission: TepSubmission) -> 
     processed. Isolated from the submission flow on purpose: the exact assignment
     algorithm replaces `_pick_records_sequentially` + this function only.
     `update()` skips `TepIntegrationRecord.save`, which would reset both fields."""
-    record_model(origin_id).objects.filter(id__in=ids).update(tep_submission=submission, tep_processed=True)
+    TepRepository.mark_records(origin_id, ids, submission)
 
 
 def _next_document_number(header: dict) -> int:
@@ -288,17 +276,7 @@ def _next_document_number(header: dict) -> int:
     concurrent submissions do not get the same number. Rows saved before this
     numbering (document_number 0) are ignored by the floor.
     """
-    last = (
-        TepSubmission.objects.select_for_update()
-        .filter(
-            document_type_id=header["document_type_id"],
-            company_id=header["company_id"],
-            operation_center_id=header["operation_center_id"],
-        )
-        .order_by("-document_number")
-        .values_list("document_number", flat=True)
-        .first()
-    )
+    last = TepRepository.last_document_number(header)
     floor = int(getattr(settings, "SIESA_TEP_DOCUMENT_NUMBER_START", 1) or 1)
     number = max((last or 0) + 1, floor)
     if number > MAX_DOCUMENT_NUMBER:
@@ -354,7 +332,7 @@ def register_submission(
             with transaction.atomic():
                 numbered_header = {**header, "document_number": _next_document_number(header)}
                 lines = build_tep_document(numbered_header, details)
-                submission = TepSubmission.objects.create(
+                submission = TepRepository.create_submission(
                     **_model_values(TepSubmission, numbered_header, _HEADER_FIELD_ALIASES),
                     flat_file_lines=lines,
                     created_by=user,
@@ -365,7 +343,7 @@ def register_submission(
             if attempt == _NUMBER_RETRIES - 1:
                 raise
     for number, (detail, reference) in enumerate(zip(details, references), start=1):
-        saved = TepDetail.objects.create(
+        saved = TepRepository.create_detail(
             **{"record_number": number, **_model_values(TepDetail, detail)},
             time_mode=reference["time_mode"],
             sent_seconds_per_unit=_sent_seconds_per_unit(detail, reference),
@@ -378,20 +356,9 @@ def register_submission(
         ids = _pick_records_sequentially(
             origin_id, reference["register_ids"], _to_decimal(detail.get("completed_quantity", 0))
         )
-        TepDetailRecord.objects.bulk_create(
-            [TepDetailRecord(detail=saved, origin_id=origin_id, record_id=i) for i in ids]
-        )
+        TepRepository.add_detail_records(saved, origin_id, ids)
         _mark_records(origin_id, ids, submission)
     return submission
-
-
-def _record_ids_by_origin(submission: TepSubmission) -> dict[int, list[int]]:
-    ids: dict[int, list[int]] = {}
-    for origin_id, record_id in TepDetailRecord.objects.filter(detail__submission=submission).values_list(
-        "origin_id", "record_id"
-    ):
-        ids.setdefault(origin_id, []).append(record_id)
-    return ids
 
 
 def mark_submission_result(
@@ -404,8 +371,8 @@ def mark_submission_result(
     """Registra el resultado del envío a SIESA (también cuando falla)."""
     if not ok:
         # SIESA answered with an error: the records go back to pending so they can be sent again.
-        for origin_id, ids in _record_ids_by_origin(submission).items():
-            record_model(origin_id).objects.filter(id__in=ids).update(tep_submission=None, tep_processed=False)
+        for origin_id, ids in TepRepository.record_ids_by_origin(submission).items():
+            TepRepository.release_records(origin_id, ids)
     submission.status = TepSubmissionStatus.SENT if ok else TepSubmissionStatus.FAILED
     submission.error_type = error_type
     submission.error_detail = error_detail
