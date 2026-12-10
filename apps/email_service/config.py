@@ -34,9 +34,6 @@ class EmailConfig:
         names = REQUIRED_SETTINGS.get(self.provider, ())
         return [n for n in names if not getattr(settings, n, '')]
 
-    def is_ready(self):
-        return self.enabled and not self.missing()
-
     def __repr__(self):  # never leak the secret in logs/tracebacks
         return f'EmailConfig(enabled={self.enabled}, provider={self.provider!r}, sender={self.sender!r})'
 

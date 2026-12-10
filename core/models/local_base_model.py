@@ -18,8 +18,3 @@ class LocalBaseModel(models.Model):
         self.is_deleted = True
         self.deleted_at = timezone.now()
         self.save()
-
-    def restore(self):
-        self.is_deleted = False
-        self.deleted_at = None
-        self.save()
