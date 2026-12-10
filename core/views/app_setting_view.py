@@ -5,6 +5,7 @@ from core.models.app_setting import AppSetting
 from core.serializers.app_setting_serializer import AppSettingSerializer
 from core.views.audit_model_view import AuditModelViewSet
 from core import option_keys as opt
+from core.utils.app_setting_value import parse_value
 
 
 class AppSettingViewSet(AuditModelViewSet):
@@ -33,4 +34,14 @@ class AppSettingViewSet(AuditModelViewSet):
         else:
             return Response([])
 
-        return Response(list(qs.values('id', 'name', 'key', 'value')))
+        result = []
+        for s in qs.select_related('data_type'):
+            try:
+                typed = parse_value(s.data_type.code, s.value)
+            except ValueError:
+                typed = None
+            result.append({
+                'id': s.id, 'name': s.name, 'key': s.key, 'value': s.value,
+                'data_type_code': s.data_type.code, 'typed_value': typed,
+            })
+        return Response(result)
