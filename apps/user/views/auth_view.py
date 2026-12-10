@@ -23,6 +23,9 @@ from core.models.option import Option
 from core.exceptions import error_response
 from core.models.role_home_view import RoleHomeView
 from core.permissions import has_option_access
+from core.throttles import (
+    ChallengeAttemptThrottle, LoginAttemptThrottle, ResetTokenThrottle, TokenRefreshThrottle,
+)
 
 
 def _set_refresh_cookie(response, refresh_token: str):
@@ -97,7 +100,8 @@ class AuthViewSet(viewsets.ViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login')
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login',
+            throttle_classes=[LoginAttemptThrottle])
     def login(self, request):
 
         username = request.data.get("username")
@@ -161,7 +165,8 @@ class AuthViewSet(viewsets.ViewSet):
         get_token(request._request)  # makes the CSRF middleware set the csrftoken cookie
         return response
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/verify')
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/verify',
+            throttle_classes=[ChallengeAttemptThrottle])
     def login_verify(self, request):
 
         user_id = otp_service.read_challenge(request.data.get("challenge"))
@@ -190,7 +195,8 @@ class AuthViewSet(viewsets.ViewSet):
         detail, status_code, error_code = messages[result]
         return error_response(detail, status_code=status_code, code=error_code)
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/resend')
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='login/resend',
+            throttle_classes=[ChallengeAttemptThrottle])
     def login_resend(self, request):
 
         user_id = otp_service.read_challenge(request.data.get("challenge"))
@@ -227,7 +233,8 @@ class AuthViewSet(viewsets.ViewSet):
             "server_addr": meta.get("SERVER_NAME"),
         })
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='token/refresh')
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path='token/refresh',
+            throttle_classes=[TokenRefreshThrottle])
     def refresh_token(self, request):
 
         # The cookie takes precedence; the body is the DUAL MODE fallback for legacy clients.
@@ -309,7 +316,8 @@ class AuthViewSet(viewsets.ViewSet):
 
         return Response({"message": "Contraseña actualizada correctamente"})
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset-request")
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset-request",
+            throttle_classes=[LoginAttemptThrottle])
     def password_reset_request(self, request):
 
         id_number = request.data.get("id_number")
@@ -354,7 +362,8 @@ class AuthViewSet(viewsets.ViewSet):
                 "message": "Datos inválidos"
             })
 
-    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset-confirm")
+    @action(detail=False, methods=["post"], permission_classes=[AllowAny], url_path="password-reset-confirm",
+            throttle_classes=[ResetTokenThrottle])
     def password_reset_confirm(self, request):
 
         token = request.data.get("token")

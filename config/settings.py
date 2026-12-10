@@ -80,6 +80,12 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "login_attempt": "10/min",
+        "challenge_attempt": "10/min",
+        "reset_token_attempt": "10/min",
+        "token_refresh": "300/min",
+    },
 }
 
 # Every error is the standard envelope {detail, code, errors} (core/exceptions.py).
