@@ -6,7 +6,6 @@ from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny,IsAuthenticated
 from django.contrib.auth import authenticate
-from django.contrib.auth.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from django.utils.crypto import get_random_string
@@ -18,10 +17,9 @@ from apps.user.serializers import (
 )
 from apps.people.models import AuthUserEmployee, EmployeeLocal
 from apps.user.models import PasswordResetToken
+from apps.user.repositories.user_repository import UserRepository
 from apps.user.services import otp_service, password_reset_service
-from core.models.option import Option
 from core.exceptions import error_response
-from core.models.role_home_view import RoleHomeView
 from core.permissions import has_option_access
 from core.throttles import (
     ChallengeAttemptThrottle, LoginAttemptThrottle, ResetTokenThrottle, TokenRefreshThrottle,
@@ -57,10 +55,7 @@ def _enforce_csrf(request):
 def _resolve_home_view(group_ids: list) -> str:
     if not group_ids:
         return ''
-    link = RoleHomeView.objects.filter(
-        group_id__in=group_ids, is_active=True, home_view__is_active=True
-    ).select_related('home_view').first()
-    return link.home_view.key if link else ''
+    return UserRepository.home_view_key(group_ids)
 
 
 def build_refresh_token(user) -> RefreshToken:
@@ -181,7 +176,7 @@ class AuthViewSet(viewsets.ViewSet):
 
         result = otp_service.verify_code(user_id, code)
         if result == "ok":
-            user = User.objects.filter(pk=user_id, is_active=True).first()
+            user = UserRepository.find_active(user_id)
             if user is not None:
                 return self._issue_tokens(request, user)
             result = "expired"
@@ -200,7 +195,7 @@ class AuthViewSet(viewsets.ViewSet):
     def login_resend(self, request):
 
         user_id = otp_service.read_challenge(request.data.get("challenge"))
-        user = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+        user = UserRepository.find_active(user_id) if user_id else None
         if user is None or not user.email:
             return error_response(
                 "La sesión de verificación expiró. Inicie sesión de nuevo.",
@@ -255,7 +250,7 @@ class AuthViewSet(viewsets.ViewSet):
         try:
             refresh = RefreshToken(refresh_token)
             # A deactivated user must not keep renewing tokens until the refresh token expires.
-            if not User.objects.filter(pk=refresh["user_id"], is_active=True).exists():
+            if not UserRepository.is_active(refresh["user_id"]):
                 raise TokenError("Usuario inactivo")
             access = str(refresh.access_token)
 
@@ -330,9 +325,7 @@ class AuthViewSet(viewsets.ViewSet):
             )
 
         try:
-            employee = EmployeeLocal.objects.get(id_number=id_number)
-            link = AuthUserEmployee.objects.get(employee_local=employee)
-            user = link.auth_user
+            user = UserRepository.get_employee_user(id_number)
 
             if user.username != username:
                 raise EmployeeLocal.DoesNotExist()
@@ -344,11 +337,7 @@ class AuthViewSet(viewsets.ViewSet):
 
             token_string = get_random_string(64)
 
-            PasswordResetToken.objects.create(
-                user=user,
-                token=token_string,
-                expires_at=timezone.now() + timedelta(minutes=15)
-            )
+            UserRepository.create_reset_token(user, token_string, timezone.now() + timedelta(minutes=15))
 
             return Response({
                 "reset_token": token_string,
@@ -376,7 +365,7 @@ class AuthViewSet(viewsets.ViewSet):
             )
 
         try:
-            reset_token = PasswordResetToken.objects.get(token=token)
+            reset_token = UserRepository.get_reset_token(token)
 
             if not reset_token.is_valid():
                 return error_response(
@@ -413,7 +402,7 @@ class AuthViewSet(viewsets.ViewSet):
 
         # Only an active account that is the sole owner of the email gets a link (same rule as
         # the email login). The answer is identical in every case, so nothing is revealed.
-        matches = list(User.objects.filter(email__iexact=email, is_active=True)[:2])
+        matches = UserRepository.find_active_by_email(email)
         if len(matches) == 1:
             password_reset_service.send_reset_email(matches[0])
 
@@ -435,7 +424,7 @@ class AuthViewSet(viewsets.ViewSet):
 
         token = request.data.get("token")
         user_id = password_reset_service.peek_token(token)
-        user = User.objects.filter(pk=user_id, is_active=True).exclude(email="").first() if user_id else None
+        user = UserRepository.find_active_with_email(user_id) if user_id else None
         if user is None:
             password_reset_service.register_failure(ip)
             return invalid()
@@ -473,11 +462,6 @@ class AuthViewSet(viewsets.ViewSet):
                 legacy={"message": "optionId must be an integer"},
             )
 
-        has_access = Option.objects.filter(
-            id=option_id,
-            state=True,
-            module__state=True,
-            group_options__group__in=user.groups.all(),
-        ).exists()
+        has_access = UserRepository.option_granted(user, option_id)
 
         return Response({"optionId": option_id, "hasAccess": has_access})
