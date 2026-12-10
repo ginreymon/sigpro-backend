@@ -372,6 +372,11 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        "apps": {
+            "handlers": _LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
         "production": {
             "handlers": _LOG_HANDLERS,
             "level": "INFO",

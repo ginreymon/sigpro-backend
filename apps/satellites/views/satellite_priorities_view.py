@@ -1,3 +1,5 @@
+import logging
+
 from django.db import DatabaseError
 from rest_framework import status
 from rest_framework.response import Response
@@ -7,6 +9,8 @@ from apps.satellites.serializers.priorities_query_serializer import PrioritiesQu
 from apps.satellites.services.exceptions import SatelliteNotFoundError
 from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
 from core.exceptions import error_response
+
+logger = logging.getLogger(__name__)
 
 
 class SatellitePrioritiesView(APIView):
@@ -37,6 +41,8 @@ class SatellitePrioritiesView(APIView):
                 "Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found",
             )
         except DatabaseError:
+            # Keep the 503 generic for the client, but record the real cause (missing procedure, bad ERP table...).
+            logger.exception("Satellite priorities query failed")
             return error_response(
                 "No se pudo consultar la información de satélites.",
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, code="service_unavailable",

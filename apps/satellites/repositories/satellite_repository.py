@@ -30,8 +30,9 @@ class SatelliteRepository:
         table = EmployeeLocal._meta.db_table
         with connection.cursor() as cursor:
             cursor.execute(
-                f"SELECT id, dbo.fn_generar_guid_deterministico(CONCAT(N%s, id)) "
-                f"FROM {table} WHERE is_satellite = 1",
-                [SATELLITE_UUID_KEY_PREFIX],
+                # The prefix is a module constant, inlined as an N'' literal: a bound parameter would be
+                # rendered as `N@P1` by the SQL Server driver, which is an invalid column name.
+                f"SELECT id, dbo.fn_generar_guid_deterministico(CONCAT(N'{SATELLITE_UUID_KEY_PREFIX}', id)) "
+                f"FROM {table} WHERE is_satellite = 1"
             )
             return {row[0]: uuid.UUID(str(row[1])) for row in cursor.fetchall()}
