@@ -1,4 +1,5 @@
 import datetime as dt
+import logging
 
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -17,9 +18,12 @@ from apps.integration.services.siesa_webservice_client import (
     SiesaWebserviceConfig,
     SiesaWebserviceConfigError,
     SiesaWebserviceError,
+    SiesaWebserviceTimeout,
     send_flat_file_lines,
 )
 from core import option_keys as opt
+
+logger = logging.getLogger(__name__)
 
 
 class SiesaTepViewSet(viewsets.ViewSet):
@@ -95,11 +99,29 @@ class SiesaTepViewSet(viewsets.ViewSet):
 
         try:
             result = send_flat_file_lines(submission.flat_file_lines, cfg=cfg)
+        except SiesaWebserviceTimeout as exc:
+            # Outcome unknown: the submission stays pending, which also blocks resending its records
+            # until someone confirms in SIESA whether the document arrived.
+            return error_response(
+                f"{exc}. El documento pudo haberse recibido: verifique en SIESA antes de reintentar "
+                f"(envío {submission.id}, número {submission.document_number}).",
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT, code="siesa_timeout",
+                legacy={"error": str(exc)},
+            )
         except SiesaWebserviceError as exc:
             mark_submission_result(submission, ok=False, error_detail=str(exc))
             return error_response(
                 str(exc), status_code=status.HTTP_502_BAD_GATEWAY, code="siesa_unreachable",
                 legacy={"error": str(exc)},
+            )
+        except Exception:
+            # Unexpected failure after the call may have reached SIESA: same as a timeout, the submission
+            # stays pending (blocking a duplicate) until someone checks SIESA.
+            logger.exception("TEP submission %s: unexpected error sending to SIESA", submission.id)
+            return error_response(
+                "Error inesperado al enviar a SIESA. El documento pudo haberse recibido: verifique en SIESA "
+                f"antes de reintentar (envío {submission.id}, número {submission.document_number}).",
+                status_code=status.HTTP_502_BAD_GATEWAY, code="siesa_unknown_result",
             )
 
         mark_submission_result(

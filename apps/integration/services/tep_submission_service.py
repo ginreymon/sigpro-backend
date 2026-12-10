@@ -202,11 +202,13 @@ def _validate_item(index: int, detail, reference: dict) -> list[str]:
     if open_records:
         errors.append(f"{label}: los registros {open_records} siguen abiertos (sin end_time)")
 
+    # PENDING counts too: a double click or a send whose outcome is unknown must not build a second TEP.
     already_sent = sorted(
-        i for i, r in records.items() if r["tep_submission__status"] == TepSubmissionStatus.SENT
+        i for i, r in records.items()
+        if r["tep_submission__status"] in (TepSubmissionStatus.SENT, TepSubmissionStatus.PENDING)
     )
     if already_sent:
-        errors.append(f"{label}: los registros {already_sent} ya fueron enviados")
+        errors.append(f"{label}: los registros {already_sent} ya fueron enviados o tienen un envío en curso")
 
     sent = _to_decimal(detail.get("completed_quantity", 0))
     if sent is None or sent < 0:
@@ -383,6 +385,15 @@ def register_submission(
     return submission
 
 
+def _record_ids_by_origin(submission: TepSubmission) -> dict[int, list[int]]:
+    ids: dict[int, list[int]] = {}
+    for origin_id, record_id in TepDetailRecord.objects.filter(detail__submission=submission).values_list(
+        "origin_id", "record_id"
+    ):
+        ids.setdefault(origin_id, []).append(record_id)
+    return ids
+
+
 def mark_submission_result(
     submission: TepSubmission,
     *,
@@ -391,6 +402,10 @@ def mark_submission_result(
     error_detail: str | None = None,
 ) -> TepSubmission:
     """Registra el resultado del envío a SIESA (también cuando falla)."""
+    if not ok:
+        # SIESA answered with an error: the records go back to pending so they can be sent again.
+        for origin_id, ids in _record_ids_by_origin(submission).items():
+            record_model(origin_id).objects.filter(id__in=ids).update(tep_submission=None, tep_processed=False)
     submission.status = TepSubmissionStatus.SENT if ok else TepSubmissionStatus.FAILED
     submission.error_type = error_type
     submission.error_detail = error_detail

@@ -62,6 +62,10 @@ class SiesaWebserviceError(Exception):
     """The SOAP call failed (invalid WSDL, timeout, network) or the webservice reported an error."""
 
 
+class SiesaWebserviceTimeout(SiesaWebserviceError):
+    """No answer within the read timeout: SIESA may have already imported the document."""
+
+
 @dataclass(frozen=True)
 class SiesaWebserviceConfig:
     wsdl_url: str
@@ -148,7 +152,7 @@ def _parse_result(soap_response: Any) -> SiesaWebserviceResult:
 
     error_type = getattr(soap_response, "printTipoError", None)
     return SiesaWebserviceResult(
-        ok=error_type in (0, None),
+        ok=error_type == 0,  # fail-closed: a missing printTipoError is not a confirmed success,
         error_type=error_type,
         error_detail_xml=error_detail_xml,
         raw_response=soap_response,
@@ -182,7 +186,7 @@ def send_xml(xml_data: str, cfg: SiesaWebserviceConfig | None = None) -> SiesaWe
     reported in the result (`ok=False`) so the caller decides what to do
     (retry, mark as failed, etc.), like the rest of the SIESA integration in
     this project, which does not assume error semantics."""
-    from requests.exceptions import RequestException
+    from requests.exceptions import ReadTimeout, RequestException
     from zeep.exceptions import Fault, TransportError
 
     cfg = cfg or SiesaWebserviceConfig.from_settings()
@@ -191,6 +195,10 @@ def send_xml(xml_data: str, cfg: SiesaWebserviceConfig | None = None) -> SiesaWe
         client = _get_client(cfg.wsdl_url)
         logger.info("Invoking ImportarXML (%d XML characters)", len(xml_data))
         soap_response = client.service.ImportarXML(pvstrDatos=xml_data, printTipoError=0)
+    except ReadTimeout as exc:
+        logger.error("WSUNOEE read timeout (the document may have been imported): %s", exc)
+        record_siesa(False, "send")
+        raise SiesaWebserviceTimeout(f"SIESA no respondió a tiempo: {exc}") from exc
     except (Fault, TransportError, RequestException) as exc:
         logger.error("SOAP call to WSUNOEE failed: %s", exc)
         record_siesa(False, "send")
