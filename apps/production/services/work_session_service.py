@@ -192,6 +192,22 @@ def close(session):
     return WorkSessionRepository.get_detail(session.pk)
 
 
+def clone_session(session_id, create_from_payload):
+    """
+    Closes session `session_id` if it is still open (same logic as close()), then
+    calls `create_from_payload(clone_payload(session))` to create the new one.
+    One transaction: if the close or the creation fails, nothing is persisted.
+    Returns what `create_from_payload` returns.
+    """
+    with transaction.atomic():
+        session = WorkSessionRepository.lock_by_id(session_id)
+        if not session.is_closed:
+            session = close(session)
+            if not session.is_closed:
+                raise SessionRuleError({"detail": "No se pudo cerrar la jornada (sesión) original."})
+        return create_from_payload(clone_payload(session))
+
+
 def close_active_session(user):
     """
     Closes the user's open session manually (no expiry finalization, same as
