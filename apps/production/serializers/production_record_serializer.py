@@ -12,6 +12,9 @@ from apps.production.models.work_session_activity_employee import WorkSessionAct
 from apps.common.serializers.op_record_serializer import OpRecordSerializer, to_decimal
 
 
+QUANTITY_FIELDS = ("completed_quantity", "scrap_quantity", "rejected_quantity")
+
+
 class ProductionRecordSerializer(OpRecordSerializer):
     server_now = serializers.SerializerMethodField()
     is_paused = serializers.SerializerMethodField()
@@ -61,12 +64,28 @@ class ProductionRecordSerializer(OpRecordSerializer):
         return new_activity
 
     @staticmethod
-    def _validate_total_within_ordered(sku_rowid, op_rowid, ordered, new_quantities, exclude_pk=None):
+    def _quantities(source, current=None):
+        """(completed, scrap, rejected) from `source`; a field omitted from a PATCH keeps the value
+        of `current` instead of being zeroed. Negative quantities are rejected."""
+        values = [to_decimal(source.get(f, getattr(current, f, None))) for f in QUANTITY_FIELDS]
+        if any(v < 0 for v in values):
+            raise ValidationError({"non_field_errors": "Las cantidades no pueden ser negativas."})
+        return values
+
+    @staticmethod
+    def _validate_total_within_ordered(sku_rowid, op, ordered, new_quantities, exclude_pk=None):
         """
         Raises if the quantities already recorded for the SKU in the order
         (excluding `exclude_pk` on edit) plus `new_quantities` exceed `ordered`.
+        `op` is the record (or validated data) holding op_rowid / op_number / op_type; without an
+        op_rowid the order is identified by its number and type instead.
         """
-        records = ProductionRecord.objects.filter(sku_rowid=sku_rowid, op_rowid=op_rowid)
+        get = op.get if isinstance(op, dict) else lambda key: getattr(op, key)
+        op_filter = (
+            {"op_rowid": get("op_rowid")} if get("op_rowid") is not None
+            else {"op_number": get("op_number"), "op_type": get("op_type")}
+        )
+        records = ProductionRecord.objects.filter(sku_rowid=sku_rowid, **op_filter)
         if exclude_pk is not None:
             records = records.exclude(pk=exclude_pk)
         existing_sum = (
@@ -121,15 +140,13 @@ class ProductionRecordSerializer(OpRecordSerializer):
         if last_record is not None and last_record.sku_rowid != validated_data["sku_rowid"]:
             validated_data["work_session_activity"] = self._open_new_activity(activity)
 
-        completed = to_decimal(validated_data.get("completed_quantity"))
-        scrap = to_decimal(validated_data.get("scrap_quantity"))
-        rejected = to_decimal(validated_data.get("rejected_quantity"))
+        completed, scrap, rejected = self._quantities(validated_data)
         has_quantities = completed > 0 or scrap > 0 or rejected > 0
 
         if has_quantities:
             self._validate_total_within_ordered(
                 validated_data["sku_rowid"],
-                validated_data["op_rowid"],
+                validated_data,
                 to_decimal(validated_data["ordered_quantity"]),
                 completed + scrap + rejected,
             )
@@ -142,15 +159,13 @@ class ProductionRecordSerializer(OpRecordSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        completed = to_decimal(validated_data.get("completed_quantity"))
-        scrap = to_decimal(validated_data.get("scrap_quantity"))
-        rejected = to_decimal(validated_data.get("rejected_quantity"))
+        completed, scrap, rejected = self._quantities(validated_data, instance)
         has_quantities = completed > 0 or scrap > 0 or rejected > 0
 
         if has_quantities:
             self._validate_total_within_ordered(
                 instance.sku_rowid,
-                instance.op_rowid,
+                instance,
                 instance.ordered_quantity,
                 completed + scrap + rejected,
                 exclude_pk=instance.pk,
