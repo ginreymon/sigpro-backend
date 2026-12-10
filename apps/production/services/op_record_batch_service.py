@@ -6,12 +6,12 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
-from rest_framework.response import Response
 
-from apps.production.models import ProductionRecord, WorkSession, WorkShiftSnapshot
+from apps.production.models import ProductionRecord, WorkShiftSnapshot
 from apps.production.models.module_downtime import ModuleDowntime
 from apps.production.models.work_session_activity_employee import WorkSessionActivityEmployee
 from apps.production.repositories.productivity_repository import ProductivityRepository
+from apps.production.repositories.work_session_repository import WorkSessionRepository
 from apps.production.services.work_session_service import shift_start_utc
 from core.utils.date_utils import to_utc_naive
 
@@ -20,7 +20,7 @@ from core.utils.date_utils import to_utc_naive
 MANUAL_DURATION_BATCH_DOWNTIME_NAME = 'DURACIÓN MANUAL'
 
 
-def active_work_session_and_activity(request):
+def active_work_session_and_activity(user):
     """
     Resolves the user's open work session and its current active activity
     (or (None, None) if there is none). It is the server's source of truth —
@@ -28,7 +28,7 @@ def active_work_session_and_activity(request):
     frontend, because it may have been closed/rotated since that payload was
     built. Shared by production and stamping.
     """
-    work_session = WorkSession.objects.filter(user=request.user, is_closed=False).first()
+    work_session = WorkSessionRepository.find_open_session_without_prefetch(user)
     if not work_session:
         return None, None
 
@@ -204,7 +204,7 @@ def min_duration_for_max_efficiency(lines, employee_count: float, tipo_modulo: s
     return max(0.0, (total * 100.0 / MAX_EFFICIENCY_PCT - fixed) / per_second)
 
 
-def simulate_manual_duration_batch(request, tipo_modulo: str, lines, extra_available_seconds: float = 0):
+def simulate_manual_duration_batch(data, user, tipo_modulo: str, lines, extra_available_seconds: float = 0):
     """
     Read-only counterpart of perform_manual_duration_batch (nothing is saved).
     Returns the payload of POST .../manual-duration-batch/simulate/:
@@ -224,8 +224,8 @@ def simulate_manual_duration_batch(request, tipo_modulo: str, lines, extra_avail
     the net time of the efficiency: fn_eficiencia_periodo_estampacion subtracts
     additional_time_minutes from the interval, i.e. they are non-productive.
     """
-    validate_batch_records(request.data.get('records') or [])
-    work_session, activity = active_work_session_and_activity(request)
+    validate_batch_records(data.get('records') or [])
+    work_session, activity = active_work_session_and_activity(user)
     indicators = manual_duration_indicators(work_session, activity, tipo_modulo)
     result = {
         'min_duration_seconds': MIN_DURATION_SECONDS,
@@ -245,14 +245,16 @@ def simulate_manual_duration_batch(request, tipo_modulo: str, lines, extra_avail
     result['max_duration_seconds'] = max(0.0, budget - extra_available_seconds)
 
     try:
-        duration_seconds = float(request.data.get('duration_seconds'))
+        duration_seconds = float(data.get('duration_seconds'))
     except (TypeError, ValueError):
         return result
     result['efficiency'] = _batch_efficiency(lines, duration_seconds, employee_count, tipo_modulo)
     return result
 
 
-def perform_manual_duration_batch(view, request, tipo_modulo: str, extra_available_seconds: float = 0):
+def perform_manual_duration_batch(
+    data, user, tipo_modulo: str, efficiency_lines, create_record, extra_available_seconds: float = 0,
+):
     """
     Shared body of POST .../manual-duration-batch/ for
     ProductionRecordViewSet and StampingRecordViewSet.
@@ -275,12 +277,17 @@ def perform_manual_duration_batch(view, request, tipo_modulo: str, extra_availab
     (see create_manual_duration_batch_downtime). Production does not use it
     (defaults to 0); stamping uses it for the standard time of the batch's
     additional_times (see StampingRecordViewSet.manual_duration_batch).
+
+    data: the request payload. user: the requester. efficiency_lines(records):
+    one {sam, completed, total} per record. create_record(record) -> serializer:
+    validates and saves one record the way the view's regular create() does.
+    Returns the list of saved records' data.
     """
-    records = request.data.get('records')
+    records = data.get('records')
     if not records or not isinstance(records, list):
         raise ValidationError({'records': 'Debe incluir al menos un registro.'})
 
-    duration_seconds = request.data.get('duration_seconds')
+    duration_seconds = data.get('duration_seconds')
     if duration_seconds is None:
         raise ValidationError({'duration_seconds': 'Este campo es requerido.'})
     try:
@@ -292,14 +299,14 @@ def perform_manual_duration_batch(view, request, tipo_modulo: str, extra_availab
 
     validate_batch_records(records)
 
-    work_session, activity = active_work_session_and_activity(request)
+    work_session, activity = active_work_session_and_activity(user)
     indicators = manual_duration_indicators(work_session, activity, tipo_modulo)
     if not indicators:
         raise ValidationError({'duration_seconds': 'No hay una jornada (sesión) activa.'})
 
     # Same rule the simulation advertises: the duration cannot produce an
     # efficiency above MAX_EFFICIENCY_PCT. Exact (unrounded) comparison.
-    lines = view.get_batch_efficiency_lines(records)
+    lines = efficiency_lines(records)
     efficiency = _batch_efficiency(
         lines, duration_seconds, _activity_employee_count(activity), tipo_modulo, rounded=False,
     )
@@ -324,9 +331,7 @@ def perform_manual_duration_batch(view, request, tipo_modulo: str, extra_availab
             if current_activity_id is not None:
                 record = {**record, 'work_session_activity': current_activity_id}
 
-            serializer = view.get_serializer(data=record)
-            serializer.is_valid(raise_exception=True)
-            view.perform_create(serializer)
+            serializer = create_record(record)
             current_activity_id = serializer.instance.work_session_activity_id
             if first_instance is None:
                 first_instance = serializer.instance
@@ -339,11 +344,11 @@ def perform_manual_duration_batch(view, request, tipo_modulo: str, extra_availab
             record=first_instance,
             indicators=indicators,
             duration_seconds=duration_seconds,
-            user=request.user,
+            user=user,
             extra_seconds=extra_available_seconds,
         )
 
-    return Response(created, status=201)
+    return created
 
 
 def create_manual_duration_batch_downtime(

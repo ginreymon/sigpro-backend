@@ -53,6 +53,11 @@ class WorkSessionRepository:
     def get_detail(cls, pk):
         return cls.detail_queryset().get(pk=pk)
 
+    @staticmethod
+    def find_open_session_without_prefetch(user):
+        """The user's open session without the detail prefetches (cheaper when only the row is needed)."""
+        return WorkSession.objects.filter(user=user, is_closed=False).first()
+
     @classmethod
     def find_open_session_of(cls, user):
         return cls.detail_queryset().filter(is_closed=False, user=user).first()
