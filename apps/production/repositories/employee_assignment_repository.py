@@ -50,6 +50,13 @@ class EmployeeAssignmentRepository:
         )
 
     @staticmethod
+    def active_employee_weights(activity):
+        """(is_apprentice, worked_minutes_per_hour) of the activity's active employees."""
+        return WorkSessionActivityEmployee.objects.filter(
+            work_session_activity=activity, is_active=True,
+        ).values_list("is_apprentice", "worked_minutes_per_hour")
+
+    @staticmethod
     def working_employee_ids(module) -> set:
         """Employees in the module's open activities."""
         return set(

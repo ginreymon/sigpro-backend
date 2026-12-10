@@ -7,9 +7,9 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.production.models import ProductionRecord, WorkShiftSnapshot
-from apps.production.models.module_downtime import ModuleDowntime
-from apps.production.models.work_session_activity_employee import WorkSessionActivityEmployee
+from apps.production.models import ProductionRecord
+from apps.production.repositories.employee_assignment_repository import EmployeeAssignmentRepository
+from apps.production.repositories.module_downtime_repository import ModuleDowntimeRepository
 from apps.production.repositories.productivity_repository import ProductivityRepository
 from apps.production.repositories.work_session_repository import WorkSessionRepository
 from apps.production.services.work_session_service import shift_start_utc
@@ -45,11 +45,7 @@ def manual_duration_indicators(work_session, activity, tipo_modulo: str):
     if not work_session or not activity:
         return None
 
-    shift_snapshot = (
-        WorkShiftSnapshot.objects.filter(work_session=work_session)
-        .order_by("-id")
-        .first()
-    )
+    shift_snapshot = WorkSessionRepository.latest_shift_snapshot(work_session)
     shift_start_time = (
         shift_snapshot.start_time if shift_snapshot else work_session.work_shift.start_time
     )
@@ -93,10 +89,7 @@ def _activity_employee_count(activity) -> float:
     worked_minutes_per_hour / 60 (NULL = 60), each weight rounded to 4 decimals.
     """
     total = Decimal('0')
-    rows = WorkSessionActivityEmployee.objects.filter(
-        work_session_activity=activity, is_active=True,
-    ).values_list('is_apprentice', 'worked_minutes_per_hour')
-    for is_apprentice, minutes in rows:
+    for is_apprentice, minutes in EmployeeAssignmentRepository.active_employee_weights(activity):
         weight = Decimal('0.5') if is_apprentice else Decimal(minutes if minutes is not None else 60) / Decimal(60)
         total += weight.quantize(Decimal('0.0001'))
     return float(total)
@@ -414,7 +407,7 @@ def create_manual_duration_batch_downtime(
         if area else MANUAL_DURATION_BATCH_DOWNTIME_NAME
     )
 
-    return ModuleDowntime.objects.create(
+    return ModuleDowntimeRepository.create(
         module=module,
         name=name,
         start_time=start_time,

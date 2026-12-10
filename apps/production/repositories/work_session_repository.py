@@ -54,6 +54,10 @@ class WorkSessionRepository:
         return cls.detail_queryset().get(pk=pk)
 
     @staticmethod
+    def latest_shift_snapshot(work_session):
+        return WorkShiftSnapshot.objects.filter(work_session=work_session).order_by("-id").first()
+
+    @staticmethod
     def find_open_session_without_prefetch(user):
         """The user's open session without the detail prefetches (cheaper when only the row is needed)."""
         return WorkSession.objects.filter(user=user, is_closed=False).first()
