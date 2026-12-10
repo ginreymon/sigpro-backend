@@ -1,0 +1,37 @@
+import uuid
+
+from django.db import connection
+
+from apps.common.repositories.sp_json import exec_json_procedure
+from apps.people.models import EmployeeLocal
+
+# Key hashed by dbo.fn_generar_guid_deterministico to build the public UUID of a satellite.
+# Changing it changes every public id, so it must stay stable.
+SATELLITE_UUID_KEY_PREFIX = "satellite:"
+
+
+class SatelliteRepository:
+
+    @staticmethod
+    def get_priorities_json(satellite_local_id=None, tercero_rowid=None):
+        """Runs sp_satelites_ordenes_produccion_json; None when it returns no data."""
+        return exec_json_procedure(
+            "sp_satelites_ordenes_produccion_json", [satellite_local_id, tercero_rowid]
+        )
+
+    @staticmethod
+    def get_uuid_by_local_id() -> dict:
+        """{production_employee_local.id: UUID} of every satellite, in a single query.
+
+        The UUID comes from dbo.fn_generar_guid_deterministico (the database is the source of
+        truth, same function used by the other *_json procedures). It is a one-way hash, so
+        resolving a UUID back to an id is done by looking it up in this map.
+        """
+        table = EmployeeLocal._meta.db_table
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT id, dbo.fn_generar_guid_deterministico(CONCAT(N%s, id)) "
+                f"FROM {table} WHERE is_satellite = 1",
+                [SATELLITE_UUID_KEY_PREFIX],
+            )
+            return {row[0]: uuid.UUID(str(row[1])) for row in cursor.fetchall()}

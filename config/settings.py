@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'apps.people',
     'apps.user',
     'apps.production',
+    'apps.satellites',
     'apps.stamping',
     'apps.integration',
     'apps.email_service',

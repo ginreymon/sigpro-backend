@@ -1,0 +1,44 @@
+from django.db import DatabaseError
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.satellites.serializers.priorities_query_serializer import PrioritiesQuerySerializer
+from apps.satellites.services.exceptions import SatelliteNotFoundError
+from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
+from core.exceptions import error_response
+
+
+class SatellitePrioritiesView(APIView):
+    """GET /api/v1/satellites/priorities/[?satellite=<uuid>]
+
+    200: {
+      "statistics": {to_send, to_pick_up, in_confection, received, total},
+      "satellites": [{
+        "public_id": "<uuid>", "name": str, "nit": str|null, "is_active": bool,
+        "statistics": {to_send, to_pick_up, in_confection, received, total},
+        "production_orders": [{op_rowid, document_id, document_type, document_number,
+          created_at, status, reference, reference_rowid, destination,
+          destination_master_rowid, destination_master_id, destination_note}]
+      }]
+    }
+    400: invalid `satellite` UUID. 404: unknown satellite. 503: database failure.
+    Empty result: zeroed statistics and "satellites": [].
+    """
+
+    def get(self, request):
+        query = PrioritiesQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+
+        try:
+            data = SatellitePrioritiesService.get_priorities(query.validated_data.get("satellite"))
+        except SatelliteNotFoundError:
+            return error_response(
+                "Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found",
+            )
+        except DatabaseError:
+            return error_response(
+                "No se pudo consultar la información de satélites.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, code="service_unavailable",
+            )
+        return Response(data, status=status.HTTP_200_OK)
