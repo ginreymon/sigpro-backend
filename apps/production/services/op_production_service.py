@@ -1,7 +1,6 @@
 from apps.production.repositories.op_production_repository import OPProductionRepository
-from apps.production.models.production_record import ProductionRecord
-from apps.production.models.sku_item_local import SkuItemLocal
-from apps.production.models.reference_sam import ReferenceSam
+from apps.production.repositories.production_record_repository import ProductionRecordRepository
+from apps.production.repositories.sku_sam_repository import SkuSamRepository
 from apps.common.repositories.op_common_repository import OPCommonRepository
 
 CUT_WORK_CENTER_CODE = "CR001"
@@ -93,24 +92,9 @@ class OPProductionService:
             for size in color.get("skus", []):
                 if size.get("skuRowId") == sku_rowid:
 
-                    # Same scope as fn_cantidad_registrada_sku_op: every record of the OP and SKU
-                    # (ProductionRecord has no soft-delete/cancel flag). 2 queries in total.
-                    records = list(
-                        ProductionRecord.objects.filter(
-                            sku_rowid=sku_rowid,
-                            op_number=consec_docto,
-                            op_type=tipo_docto,
-                        )
-                        .select_related("work_session_activity__module")
-                        .prefetch_related("work_session_activity__employee_snapshots__employee")
-                        .order_by("start_time", "id")
-                    )
-
-                    sku_local = SkuItemLocal.objects.filter(rowid=sku_rowid).values("rowid_item").first()
-                    sam_value = None
-                    if sku_local:
-                        ref_sam = ReferenceSam.objects.filter(rowid_item=sku_local["rowid_item"]).values("sam").first()
-                        sam_value = float(ref_sam["sam"]) if ref_sam else None
+                    # Same scope as fn_cantidad_registrada_sku_op: every record of the OP and SKU.
+                    records = ProductionRecordRepository.records_of_op_sku(sku_rowid, consec_docto, tipo_docto)
+                    sam_value = SkuSamRepository.find_sam(sku_rowid)
 
                     return {
                         "opRowId": op_rowid,

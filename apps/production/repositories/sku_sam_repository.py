@@ -78,5 +78,14 @@ class SkuSamRepository:
         return {sku: sam_by_item.get(item) for sku, item in rowid_item_by_sku.items()}
 
     @staticmethod
+    def find_sam(sku_rowid):
+        """SAM of the SKU's reference as a float, or None when the SKU or its SAM does not exist."""
+        sku = SkuItemLocal.objects.filter(rowid=sku_rowid).values("rowid_item").first()
+        if not sku:
+            return None
+        ref_sam = ReferenceSam.objects.filter(rowid_item=sku["rowid_item"]).values("sam").first()
+        return float(ref_sam["sam"]) if ref_sam else None
+
+    @staticmethod
     def find_reference_sam(rowid_item):
         return ReferenceSam.objects.filter(rowid_item=rowid_item).first()
