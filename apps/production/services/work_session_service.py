@@ -12,7 +12,7 @@ from apps.production.services.employee_assignment_service import (
     validate_employees_active,
 )
 from apps.production.services.exceptions import SessionRuleError
-from core.models.app_setting import AppSetting
+from core.repositories.app_setting_repository import AppSettingRepository
 from core.utils.app_setting_value import parse_value
 
 COLOMBIA_TZ = ZoneInfo("America/Bogota")
@@ -21,11 +21,7 @@ DEFAULT_GRACE_HOURS = 8
 
 def get_grace_hours() -> int:
     try:
-        setting = (
-            AppSetting.objects.select_related("data_type")
-            .filter(key="GRACE_HOURS", is_active=True)
-            .first()
-        )
+        setting = AppSettingRepository.find_active_by_key("GRACE_HOURS")
         if setting is not None:
             return int(parse_value(setting.data_type.code, setting.value))
     except (ValueError, TypeError):

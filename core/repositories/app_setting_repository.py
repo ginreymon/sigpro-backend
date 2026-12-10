@@ -5,6 +5,10 @@ class AppSettingRepository:
     """Data access for application settings."""
 
     @staticmethod
+    def find_active_by_key(key):
+        return AppSetting.objects.select_related("data_type").filter(key=key, is_active=True).first()
+
+    @staticmethod
     def active_matching(names=None, ids=None, keys=None, all_keys=False):
         """Active settings filtered by the first criterion given (names, ids, keys, all_keys).
         Returns None when no criterion is given."""
