@@ -46,6 +46,24 @@ class UserRepository:
         return EmployeeLocal.objects.filter(id=employee_id).exists()
 
     @staticmethod
+    def email_taken(email) -> bool:
+        return User.objects.filter(email__iexact=email).exists()
+
+    @staticmethod
+    def employee_has_user(employee_id) -> bool:
+        return AuthUserEmployee.objects.filter(employee_local_id=employee_id).exists()
+
+    @staticmethod
+    def create_user(group_id, employee_id=None, **values):
+        """Creates the user in the group (Group.DoesNotExist if it is missing) and links the employee."""
+        group = Group.objects.get(id=group_id)
+        user = User.objects.create_user(**values)
+        user.groups.add(group)
+        if employee_id is not None:
+            AuthUserEmployee.objects.create(auth_user=user, employee_local_id=employee_id)
+        return user
+
+    @staticmethod
     def employee_linked_to_other_user(employee_id, user) -> bool:
         return AuthUserEmployee.objects.filter(employee_local_id=employee_id).exclude(auth_user=user).exists()
 

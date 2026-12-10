@@ -4,6 +4,12 @@ from apps.user.repositories.user_repository import UserRepository
 
 
 @transaction.atomic
+def register_user(group_id, employee_id=None, **values):
+    """Creates the user in the group and links the employee, all or nothing."""
+    return UserRepository.create_user(group_id, employee_id, **values)
+
+
+@transaction.atomic
 def update_user(user, values: dict, password=None, employee_id=None, relink_employee=False, group_id=None):
     """Applies `values` and the optional password to the user, then (when asked) replaces its
     employee link and role. Returns the user (reloaded when the employee link changed)."""
