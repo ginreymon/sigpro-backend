@@ -1,4 +1,3 @@
-from django.db import transaction
 from rest_framework import serializers as drf_serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -8,9 +7,9 @@ from apps.production.repositories.work_session_repository import WorkSessionRepo
 from apps.production.serializers import WorkSessionSerializer
 from apps.production.serializers.work_session_activity_serializer import WorkSessionActivitySerializer
 from apps.production.services import work_session_service
-from apps.production.services.exceptions import SessionRuleError
 from apps.production.views.session_rule_error_mixin import SessionRuleErrorMixin
 from core import option_keys as opt
+from core.permissions import user_option_keys
 
 
 class ContinueInputSerializer(drf_serializers.Serializer):
@@ -38,7 +37,11 @@ class WorkSessionViewSet(SessionRuleErrorMixin, AuditModelViewSet):
     }
 
     def get_queryset(self):
-        return WorkSessionRepository.detail_queryset()
+        queryset = WorkSessionRepository.detail_queryset()
+        # Only session editors (admins) may reach other operators' sessions.
+        if user_option_keys(self.request.user, self.request).isdisjoint(opt.SESSION_EDITORS_ADMIN):
+            queryset = queryset.filter(user=self.request.user)
+        return queryset
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -62,17 +65,13 @@ class WorkSessionViewSet(SessionRuleErrorMixin, AuditModelViewSet):
     def clone(self, request, pk=None):
         original = self.get_object()  # object-level lookup/permissions
 
-        with transaction.atomic():
-            session = WorkSessionRepository.lock_by_id(original.pk)
-            if not session.is_closed:
-                session = work_session_service.close(session)
-                if not session.is_closed:
-                    raise SessionRuleError({"detail": "No se pudo cerrar la jornada (sesión) original."})
-
-            serializer = self.get_serializer(data=work_session_service.clone_payload(session))
+        def create_from_payload(payload):
+            serializer = self.get_serializer(data=payload)
             serializer.is_valid(raise_exception=True)
             self.perform_create(serializer)
+            return serializer
 
+        serializer = work_session_service.clone_session(original.pk, create_from_payload)
         return Response(serializer.data, status=201)
 
     # /work-sessions/close-active/
@@ -114,6 +113,7 @@ class WorkSessionViewSet(SessionRuleErrorMixin, AuditModelViewSet):
                 input_serializer.validated_data.get("apprentice_ids", None),
             )
 
+        self.get_object()  # 404 unless the session is the caller's (or the caller is a session editor)
         new_activity = work_session_service.rotate_activity(pk, request.user, read_input)
 
         return Response(

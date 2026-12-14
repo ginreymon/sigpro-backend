@@ -3,7 +3,8 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from core.views.audit_model_view import AuditModelViewSet
-from apps.production.models import Module, ModuleAssignee
+from apps.production.models import Module
+from apps.production.repositories.module_assignee_repository import ModuleAssigneeRepository
 from apps.production.serializers import ModuleSerializer
 from core import option_keys as opt
 
@@ -48,7 +49,7 @@ class ModuleViewSet(AuditModelViewSet):
     # session; with one, the work session PUT keeps the session consistent.
     @action(detail=True, methods=["delete"], url_path=r"employees/(?P<employee_id>\d+)")
     def remove_employee(self, request, pk=None, employee_id=None):
-        deleted, _ = ModuleAssignee.objects.filter(module=self.get_object(), employee_id=employee_id).delete()
+        deleted = ModuleAssigneeRepository.remove(self.get_object(), employee_id)
         if not deleted:
             raise NotFound("El empleado no está asignado a este módulo.")
         return Response(status=204)

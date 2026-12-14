@@ -37,12 +37,21 @@ class OpRecordViewSet(RecentRecordsMixin, AuditModelViewSet):
         See perform_manual_duration_batch (op_record_batch_service) for
         the payload and behavior details.
         """
-        return perform_manual_duration_batch(
-            self,
-            request,
+        created = perform_manual_duration_batch(
+            request.data,
+            request.user,
             tipo_modulo=self.module_type,
+            efficiency_lines=self.get_batch_efficiency_lines,
+            create_record=self._create_record,
             extra_available_seconds=self.get_extra_available_seconds(request),
         )
+        return Response(created, status=201)
+
+    def _create_record(self, record):
+        serializer = self.get_serializer(data=record)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        return serializer
 
     def get_batch_efficiency_lines(self, records) -> list:
         """Hook: one dict {sam, completed, total} per record, used by the
@@ -65,7 +74,8 @@ class OpRecordViewSet(RecentRecordsMixin, AuditModelViewSet):
             raise ValidationError({'records': 'Debe incluir al menos un registro.'})
 
         return Response(simulate_manual_duration_batch(
-            request,
+            request.data,
+            request.user,
             tipo_modulo=self.module_type,
             lines=self.get_batch_efficiency_lines(records),
             extra_available_seconds=self.get_extra_available_seconds(request),

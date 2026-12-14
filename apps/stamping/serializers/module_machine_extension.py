@@ -1,7 +1,8 @@
 from rest_framework import serializers
 
 from apps.production.serializers.module_extensions import ModuleSerializerExtension
-from apps.stamping.models import StampingMachine, StampingModuleMachine
+from apps.stamping.models import StampingMachine
+from apps.stamping.repositories.module_machine_repository import ModuleMachineRepository
 
 
 class ModuleMachineField(serializers.Field):
@@ -55,29 +56,22 @@ class ModuleMachineExtension(ModuleSerializerExtension):
 
     @staticmethod
     def _sync_machine(module, machine, uses_processes_search=False):
-        existing = StampingModuleMachine.objects.filter(module=module).first()
+        existing = ModuleMachineRepository.find_of_module(module)
 
         if machine is None:
             if existing:
                 existing.delete()
             return
 
-        conflict = StampingModuleMachine.objects.filter(machine=machine).exclude(module=module).first()
+        conflict = ModuleMachineRepository.find_conflict(machine, module)
         if conflict:
             raise serializers.ValidationError(
                 {"machine_id": f'La máquina "{machine.name}" ya está asignada al módulo "{conflict.module.name}".'}
             )
 
         if existing:
-            existing.machine = machine
-            existing.uses_processes_search = uses_processes_search
-            existing.updated_by = module.updated_by
-            existing.save(update_fields=["machine", "uses_processes_search", "updated_by"])
+            ModuleMachineRepository.update(existing, machine, uses_processes_search, module.updated_by)
         else:
-            StampingModuleMachine.objects.create(
-                module=module,
-                machine=machine,
-                uses_processes_search=uses_processes_search,
-                created_by=module.created_by,
-                updated_by=module.updated_by,
+            ModuleMachineRepository.create(
+                module, machine, uses_processes_search, module.created_by, module.updated_by
             )

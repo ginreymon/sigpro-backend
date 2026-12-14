@@ -1,8 +1,7 @@
 from django.contrib.auth.models import User
-from django.db.models import Max
 from rest_framework import serializers
 from apps.production.models.module import Module
-from apps.production.models.module_user_account import ModuleUserAccount
+from apps.production.repositories.module_repository import ModuleRepository
 from apps.production.models.work_center_local import WorkCenterLocal
 from apps.production.models.production_area import ProductionArea
 from .work_center_local_serializer import WorkCenterLocalSerializer
@@ -94,18 +93,12 @@ class ModuleSerializer(AuditSerializer):
         return instance
 
     def _next_number(self):
-        last_number = Module.objects.aggregate(max_number=Max("number"))["max_number"]
-        return (last_number or 0) + 1
+        return ModuleRepository.next_number()
 
     def _sync_users(self, module, users):
         users = users or []
 
-        conflict = (
-            ModuleUserAccount.objects.filter(user__in=users)
-            .exclude(module=module)
-            .select_related("user", "module")
-            .first()
-        )
+        conflict = ModuleRepository.find_account_conflict(module, users)
         if conflict:
             raise serializers.ValidationError(
                 {
@@ -116,16 +109,4 @@ class ModuleSerializer(AuditSerializer):
                 }
             )
 
-        ModuleUserAccount.objects.filter(module=module).exclude(user__in=users).delete()
-        existing_user_ids = set(
-            ModuleUserAccount.objects.filter(module=module).values_list("user_id", flat=True)
-        )
-        for user in users:
-            if user.id in existing_user_ids:
-                continue
-            ModuleUserAccount.objects.create(
-                module=module,
-                user=user,
-                created_by=module.created_by,
-                updated_by=module.updated_by,
-            )
+        ModuleRepository.replace_accounts(module, users)

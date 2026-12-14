@@ -1,8 +1,8 @@
 from rest_framework import serializers
-from django.contrib.auth.models import User, Group
-from apps.people.models import AuthUserEmployee, EmployeeLocal
-from django.db import transaction
+from django.contrib.auth.models import User
 from rest_framework.validators import UniqueValidator
+from apps.user.repositories.user_repository import UserRepository
+from apps.user.services import user_service
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -40,40 +40,26 @@ class RegisterSerializer(serializers.ModelSerializer):
             attrs["email"] = attrs["email"].strip().lower()
         email = attrs.get("email")
 
-        if email and User.objects.filter(email__iexact=email).exists():
+        if email and UserRepository.email_taken(email):
             raise serializers.ValidationError({"email": "El correo ya existe"})
 
         if employee_id is not None:
-            if not EmployeeLocal.objects.filter(id=employee_id).exists():
+            if not UserRepository.employee_exists(employee_id):
                 raise serializers.ValidationError(
                     {"employee_local_id": "El empleado no existe"}
                 )
 
-            if AuthUserEmployee.objects.filter(employee_local_id=employee_id).exists():
+            if UserRepository.employee_has_user(employee_id):
                 raise serializers.ValidationError(
                     {"employee_local_id": "El empleado ya tiene un usuario"}
                 )
 
-        try:
-            Group.objects.get(id=group_id)
-        except Group.DoesNotExist:
+        if not UserRepository.group_exists(group_id):
             raise serializers.ValidationError({"group_id": "El rol no existe"})
 
         return attrs
 
-    @transaction.atomic
     def create(self, validated_data):
-
         employee_id = validated_data.pop("employee_local_id", None)
         group_id = validated_data.pop("group_id")
-
-        group = Group.objects.get(id=group_id)
-
-        user = User.objects.create_user(**validated_data)
-
-        user.groups.add(group)
-
-        if employee_id is not None:
-            AuthUserEmployee.objects.create(auth_user=user, employee_local_id=employee_id)
-
-        return user
+        return user_service.register_user(group_id, employee_id, **validated_data)

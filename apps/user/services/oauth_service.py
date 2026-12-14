@@ -18,8 +18,9 @@ from urllib.parse import urlencode
 import jwt
 import requests
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.cache import caches
+
+from apps.user.repositories.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
 
@@ -196,7 +197,7 @@ def complete(provider: str, code: str, state: str, browser_state: str):
     claims = _validate_id_token(cfg, id_token, entry["n"])
     email = _verified_email(provider, claims)
 
-    users = list(get_user_model().objects.filter(email__iexact=email, is_active=True)[:2])
+    users = UserRepository.find_active_by_email(email)
     if len(users) != 1:  # unknown, inactive or ambiguous: never guess
         raise OAuthError("not_registered")
     return users[0]

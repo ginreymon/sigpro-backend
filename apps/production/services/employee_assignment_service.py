@@ -1,18 +1,13 @@
 from rest_framework.exceptions import ValidationError
-from apps.production.models import ModuleAssignee, WorkSessionActivity, EmployeeContinuousWorkLimit
-from apps.people.models import EmployeeLocal
-from apps.production.models.work_session_activity_employee import WorkSessionActivityEmployee
+from apps.production.repositories.employee_assignment_repository import EmployeeAssignmentRepository
+from apps.production.repositories.module_assignee_repository import ModuleAssigneeRepository
 
 
 def validate_employees_active(employee_ids):
     if not employee_ids:
         return
 
-    valid_ids = set(
-        EmployeeLocal.objects.filter(
-            id__in=employee_ids, is_deleted=False, is_active=True
-        ).values_list("id", flat=True)
-    )
+    valid_ids = EmployeeAssignmentRepository.active_employee_ids(employee_ids)
     invalid_ids = set(employee_ids) - valid_ids
 
     if invalid_ids:
@@ -22,16 +17,7 @@ def validate_employees_active(employee_ids):
 
 
 def validate_module_conflict(module, current_session=None):
-    qs = WorkSessionActivity.objects.filter(
-        module=module,
-        is_active=True,
-        ended_at__isnull=True,
-        work_session__is_closed=False,
-    ).select_related("work_session__user__employee_link__employee_local")
-    if current_session is not None:
-        qs = qs.exclude(work_session=current_session)
-
-    conflict = qs.first()
+    conflict = EmployeeAssignmentRepository.find_open_activity_of_module(module, current_session)
     if conflict:
         raise ValidationError(
             f"El módulo '{module.name}' ya está en uso por {_holder_name(conflict.work_session.user)}. "
@@ -48,16 +34,7 @@ def _holder_name(user):
 
 
 def validate_employee_conflicts(employee_ids, current_activity):
-    conflicts = (
-        WorkSessionActivityEmployee.objects.filter(
-            employee_id__in=employee_ids,
-            work_session_activity__is_active=True,
-            work_session_activity__ended_at__isnull=True,
-            work_session_activity__work_session__is_closed=False,
-        )
-        .exclude(work_session_activity=current_activity)
-        .select_related("employee", "work_session_activity__module")
-    )
+    conflicts = EmployeeAssignmentRepository.employee_conflicts(employee_ids, current_activity)
 
     if not conflicts.exists():
         return
@@ -71,34 +48,18 @@ def validate_employee_conflicts(employee_ids, current_activity):
 
 
 def get_continuous_work_minutes_map(employee_ids):
-    return dict(
-        EmployeeContinuousWorkLimit.objects.filter(
-            employee_id__in=employee_ids, is_active=True
-        ).values_list("employee_id", "continuous_work_minutes")
-    )
+    return EmployeeAssignmentRepository.continuous_work_minutes(employee_ids)
 
 
 def sync_module_assignees(module, created_by):
-    active_employee_ids = set(
-        WorkSessionActivityEmployee.objects.filter(
-            work_session_activity__module=module,
-            work_session_activity__is_active=True,
-            work_session_activity__ended_at__isnull=True,
-            work_session_activity__work_session__is_closed=False,
-        ).values_list("employee_id", flat=True)
-    )
+    active_employee_ids = EmployeeAssignmentRepository.working_employee_ids(module)
 
-    current_assignee_ids = set(
-        ModuleAssignee.objects.filter(module=module).values_list("employee_id", flat=True)
-    )
+    current_assignee_ids = ModuleAssigneeRepository.employee_ids(module)
 
     to_add = active_employee_ids - current_assignee_ids
     to_remove = current_assignee_ids - active_employee_ids
 
     if to_remove:
-        ModuleAssignee.objects.filter(module=module, employee_id__in=to_remove).delete()
+        ModuleAssigneeRepository.remove(module, to_remove)
 
-    ModuleAssignee.objects.bulk_create([
-        ModuleAssignee(module=module, employee_id=emp_id, created_by=created_by)
-        for emp_id in to_add
-    ])
+    ModuleAssigneeRepository.add(module, to_add, created_by)

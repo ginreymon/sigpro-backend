@@ -3,6 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from django.db.models import Count, IntegerField, OuterRef, Subquery
 from apps.production.models import ReferenceSam, SkuItemLocal
+from apps.production.repositories.sku_sam_repository import SkuSamRepository
 from apps.production.serializers import ReferenceSamSerializer
 from core.views.base_model_view import BaseModelViewSet
 from core import option_keys as opt
@@ -40,7 +41,7 @@ class ReferenceSamViewSet(BaseModelViewSet):
     def create(self, request, *args, **kwargs):
         rowid_item = request.data.get("rowid_item")
         if rowid_item:
-            raw = ReferenceSam.objects.filter(rowid_item=rowid_item).first()
+            raw = SkuSamRepository.find_reference_sam(rowid_item)
             if raw:
                 serializer = self.get_serializer(raw, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)

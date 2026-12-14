@@ -2,28 +2,14 @@ from rest_framework import viewsets, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Prefetch
-from core.models import Module, Option
+from core.repositories.menu_repository import MenuRepository
 
 class MenuViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated], url_path="menu")
     def get_menu(self, request):
 
-        user = request.user
-        user_groups = user.groups.all()
-
-        allowed_options = (
-            Option.objects.filter(group_options__group__in=user_groups, state=True)
-            .select_related("module")
-            .distinct()
-        )
-
-        modules = (
-            Module.objects.filter(options__in=allowed_options, state=True)
-            .distinct()
-            .prefetch_related(Prefetch("options", queryset=allowed_options))
-        )
+        modules = MenuRepository.allowed_modules(request.user)
 
         menu = []
 
