@@ -2,7 +2,7 @@ from django.db import models
 from core.models.audit_model import ActiveModel, TimeAuditModel
 
 
-class SatelliteProductionRecordStatus(TimeAuditModel, ActiveModel):
+class SatelliteRecordStatus(TimeAuditModel, ActiveModel):
     """Status catalogue of a satellite production record; rows can be added or
     changed at runtime without touching the code.
 
@@ -15,7 +15,7 @@ class SatelliteProductionRecordStatus(TimeAuditModel, ActiveModel):
     sort_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
-        db_table = "satellites_satellite_production_record_status"
+        db_table = "satellites_satellite_record_status"
         ordering = ["sort_order", "code"]
 
     def __str__(self):

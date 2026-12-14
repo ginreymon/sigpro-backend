@@ -1,2 +1,2 @@
-from .satellite_production_record_status import SatelliteProductionRecordStatus
-from .satellite_production_record import SatelliteProductionRecord
+from .satellite_record_status import SatelliteRecordStatus
+from .satellite_record import SatelliteRecord

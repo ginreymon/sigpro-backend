@@ -5,7 +5,7 @@ class OpReference(models.Model):
     """Production order (OP) a record belongs to: identification and ordered / completed quantities.
 
     Shared by OpWorkRecord (ProductionRecord, StampingRecord) and
-    SatelliteProductionRecord so the OP column names stay identical.
+    SatelliteRecord so the OP column names stay identical.
     """
 
     op_rowid = models.BigIntegerField(null=True, blank=True)
