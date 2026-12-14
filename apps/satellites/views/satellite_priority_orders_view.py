@@ -6,7 +6,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.satellites.serializers.priority_orders_serializer import PriorityOrdersSaveSerializer
-from apps.satellites.services.exceptions import PriorityConflictError, SatelliteNotFoundError
+from apps.satellites.services.exceptions import (
+    PriorityConflictError, PriorityOrderNotFoundError, SatelliteNotFoundError,
+)
 from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
 from core import option_keys as opt
 from core.exceptions import error_response
@@ -20,6 +22,11 @@ def _run(action, *args):
         return Response(action(*args), status=status.HTTP_200_OK)
     except SatelliteNotFoundError:
         return error_response("Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found")
+    except PriorityOrderNotFoundError:
+        return error_response(
+            "La orden no está en las prioridades guardadas del satélite. Guarda las prioridades primero.",
+            status_code=status.HTTP_404_NOT_FOUND, code="not_found",
+        )
     except PriorityConflictError:
         return error_response(
             "Las prioridades cambiaron. Recarga para ver la última versión.",
@@ -61,3 +68,16 @@ class SatellitePriorityPublishView(APIView):
 
     def post(self, request, satellite_uuid):
         return _run(SatellitePrioritiesService.publish, satellite_uuid, request.user)
+
+
+class SatelliteInputsSentView(APIView):
+    """POST /api/v1/satellites/priorities/<uuid>/orders/<op_rowid>/inputs-sent/ - marks the OP's inputs as sent.
+
+    200: {op_rowid, inputs_sent: true} (idempotent). 404: unknown satellite, or the OP is not in the satellite's
+    saved priority list. 503: database failure.
+    """
+
+    write_options = (opt.SATELLITE_PRIORITIES,)
+
+    def post(self, request, satellite_uuid, op_rowid):
+        return _run(SatellitePrioritiesService.mark_inputs_sent, satellite_uuid, op_rowid, request.user)

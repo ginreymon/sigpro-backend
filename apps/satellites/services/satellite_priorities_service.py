@@ -5,7 +5,9 @@ from django.db import transaction
 
 from apps.satellites.repositories.priority_list_repository import PriorityListRepository
 from apps.satellites.repositories.satellite_repository import SatelliteRepository
-from apps.satellites.services.exceptions import PriorityConflictError, SatelliteNotFoundError
+from apps.satellites.services.exceptions import (
+    PriorityConflictError, PriorityOrderNotFoundError, SatelliteNotFoundError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +85,17 @@ class SatellitePrioritiesService:
         return {"priority_version": new_version, "published_version": priority_list.published_version}
 
     @staticmethod
+    def mark_inputs_sent(satellite_uuid, op_rowid, user, repository=SatelliteRepository,
+                         list_repository=PriorityListRepository):
+        """Marks the OP's inputs as sent to the satellite; idempotent. Returns {"op_rowid", "inputs_sent"}."""
+        satellite_id = next((i for i, u in repository.get_uuid_by_local_id().items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        if not list_repository.mark_inputs_sent(satellite_id, op_rowid, user):
+            raise PriorityOrderNotFoundError(str(op_rowid))
+        return {"op_rowid": op_rowid, "inputs_sent": True}
+
+    @staticmethod
     def publish(satellite_uuid, user, repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Sends the saved sequence to the satellite: appends a publication snapshot of the current version."""
         satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
@@ -120,7 +133,7 @@ class SatellitePrioritiesService:
     @staticmethod
     def _to_public(item, public_id, saved=None):
         """Public shape of one satellite: no internal numeric id of the satellite is exposed."""
-        saved = saved or {"version": 0, "published_version": None, "positions": {}}
+        saved = saved or {"version": 0, "published_version": None, "positions": {}, "inputs_sent": {}}
         parts = (item.get("destination_first_names"), item.get("destination_last_name1"),
                  item.get("destination_last_name2"))
         person_name = " ".join(p.strip() for p in parts if p and p.strip())
@@ -133,7 +146,10 @@ class SatellitePrioritiesService:
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
             "priority_version": saved["version"],
             "published_version": saved["published_version"],
-            "production_orders": SatellitePrioritiesService._sorted_orders(
-                item.get("production_orders") or [], saved["positions"]
-            ),
+            "production_orders": [
+                {**o, "inputs_sent": saved["inputs_sent"].get(o["op_rowid"], False)}
+                for o in SatellitePrioritiesService._sorted_orders(
+                    item.get("production_orders") or [], saved["positions"]
+                )
+            ],
         }

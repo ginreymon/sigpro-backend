@@ -7,7 +7,8 @@ class PriorityListRepository:
 
     @staticmethod
     def get_saved_by_satellite(satellite_ids=None):
-        """{satellite_id: {"version", "published_version", "positions": {op_rowid: position}}} in two queries."""
+        """{satellite_id: {"version", "published_version", "positions": {op_rowid: position},
+        "inputs_sent": {op_rowid: bool}}} in two queries."""
         lists = PriorityList.objects.all()
         if satellite_ids is not None:
             lists = lists.filter(satellite_id__in=satellite_ids)
@@ -17,14 +18,16 @@ class PriorityListRepository:
                 "version": pl.version,
                 "published_version": pl.published_version,
                 "positions": {},
+                "inputs_sent": {},
             }
             for pl in lists
         }
         rows = PriorityOrder.objects.filter(list_id__in=saved.keys(), is_deleted=False).values_list(
-            "list_id", "op_rowid", "position"
+            "list_id", "op_rowid", "position", "inputs_sent"
         )
-        for list_id, op_rowid, position in rows:
+        for list_id, op_rowid, position, inputs_sent in rows:
             saved[list_id]["positions"][op_rowid] = position
+            saved[list_id]["inputs_sent"][op_rowid] = inputs_sent
         return {entry["satellite_id"]: entry for entry in saved.values()}
 
     @staticmethod
@@ -56,6 +59,14 @@ class PriorityListRepository:
             order.op_type, order.op_number, order.position = op_type, op_number, position
             order.is_deleted, order.deleted_at, order.updated_by = False, None, user
             order.save()
+
+    @staticmethod
+    def mark_inputs_sent(satellite_id, op_rowid, user):
+        """Sets inputs_sent on the satellite's active order; False when the OP is not in its saved list."""
+        updated = PriorityOrder.objects.filter(
+            list__satellite_id=satellite_id, op_rowid=op_rowid, is_deleted=False
+        ).update(inputs_sent=True, updated_by=user, updated_at=timezone.now())
+        return updated > 0
 
     @staticmethod
     def bump_version(priority_list, user):
