@@ -1,16 +1,32 @@
+from uuid import UUID
+
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 
 from apps.common.http import ok_or_404
 from apps.production.services.op_production_service import OPProductionService
 
 
-class SatelliteProductionOrderDetailView(APIView):
-    """Production-order detail scoped to a satellite (public UUID in the URL).
+def _parse_query(params):
+    """Reads `satellite_id`, `type` and `number` from the query string of the query-style route."""
+    try:
+        return UUID(params.get("satellite_id", "")), params.get("type", ""), int(params.get("number", ""))
+    except (ValueError, TypeError):
+        raise ValidationError("Parámetros inválidos: satellite_id (UUID), type y number (entero).")
 
+
+class SatelliteProductionOrderDetailView(APIView):
+    """Production-order detail scoped to a satellite (public UUID).
+
+    Two routes share this view:
+      - /api/v1/satellites/<uuid>/production-orders/<type>/<number>/
+      - /api/v1/satellites/production-orders/detail/?type=&number=&satellite_id=
     Returns exactly what `production-orders/detail/` returns for the same type/number.
     """
 
-    def get(self, request, uuid, doc_type, number):
+    def get(self, request, uuid=None, doc_type=None, number=None):
+        if uuid is None:
+            uuid, doc_type, number = _parse_query(request.query_params)
         # TODO(pending): validate the satellite <-> OP association before returning data.
         #   1. Resolve `uuid` (public id, never a FK) to the internal satellite record.
         #   2. Check the satellite exists and the user may access it.

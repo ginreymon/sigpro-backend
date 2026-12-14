@@ -8,4 +8,10 @@ urlpatterns = [
         SatelliteProductionOrderDetailView.as_view(),
         name="satellite-production-order-detail",
     ),
+    # Same view, identity from the query string: ?type=&number=&satellite_id=
+    path(
+        "production-orders/detail/",
+        SatelliteProductionOrderDetailView.as_view(),
+        name="satellite-production-order-detail-query",
+    ),
 ]
