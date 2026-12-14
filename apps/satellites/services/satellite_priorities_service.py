@@ -60,16 +60,19 @@ class SatellitePrioritiesService:
         return repository.get_op_detail_json(doc_type, number, id_plan, satellite_id)
 
     @staticmethod
-    def save_orders(satellite_uuid, version, op_rowids, user,
+    def save_orders(satellite_uuid, version, op_rowids, user, inputs_sent_op_rowid=None,
                     repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Persists the OP sequence of a satellite; returns {"priority_version", "published_version"}.
 
         `version` is the draft version the client loaded (optimistic lock). `op_rowids` must be exactly the
         satellite's open OPs, otherwise the client view is stale and a conflict is raised.
+        `inputs_sent_op_rowid`, when given, also marks that OP's inputs as sent in the same transaction.
         """
         satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
         if len(set(op_rowids)) != len(op_rowids) or set(op_rowids) != set(open_ops):
             raise PriorityConflictError("OP list out of date")
+        if inputs_sent_op_rowid is not None and inputs_sent_op_rowid not in open_ops:
+            raise PriorityOrderNotFoundError(str(inputs_sent_op_rowid))
 
         with transaction.atomic():
             priority_list = list_repository.get_or_create_for_update(satellite_id, user)
@@ -81,6 +84,8 @@ class SatellitePrioritiesService:
                  for r in op_rowids],
                 user,
             )
+            if inputs_sent_op_rowid is not None:
+                list_repository.mark_inputs_sent(satellite_id, inputs_sent_op_rowid, user)
             new_version = list_repository.bump_version(priority_list, user)
         return {"priority_version": new_version, "published_version": priority_list.published_version}
 
