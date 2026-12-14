@@ -1,0 +1,63 @@
+import logging
+
+from django.db import DatabaseError
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.satellites.serializers.priority_orders_serializer import PriorityOrdersSaveSerializer
+from apps.satellites.services.exceptions import PriorityConflictError, SatelliteNotFoundError
+from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
+from core import option_keys as opt
+from core.exceptions import error_response
+
+logger = logging.getLogger(__name__)
+
+
+def _run(action, *args):
+    """Maps the service errors shared by both endpoints to API responses."""
+    try:
+        return Response(action(*args), status=status.HTTP_200_OK)
+    except SatelliteNotFoundError:
+        return error_response("Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found")
+    except PriorityConflictError:
+        return error_response(
+            "Las prioridades cambiaron. Recarga para ver la última versión.",
+            status_code=status.HTTP_409_CONFLICT, code="conflict",
+        )
+    except DatabaseError:
+        logger.exception("Satellite priorities update failed")
+        return error_response(
+            "No se pudo actualizar la información de satélites.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, code="service_unavailable",
+        )
+
+
+class SatellitePriorityOrdersView(APIView):
+    """PUT /api/v1/satellites/priorities/<uuid>/orders/  {version, order: [op_rowid...]}
+
+    200: {priority_version, published_version}. 400: invalid body. 404: unknown satellite.
+    409: stale version or OP list differs from the satellite's open OPs. 503: database failure.
+    """
+
+    write_options = (opt.SATELLITE_PRIORITIES,)
+
+    def put(self, request, satellite_uuid):
+        body = PriorityOrdersSaveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return _run(
+            SatellitePrioritiesService.save_orders,
+            satellite_uuid, body.validated_data["version"], body.validated_data["order"], request.user,
+        )
+
+
+class SatellitePriorityPublishView(APIView):
+    """POST /api/v1/satellites/priorities/<uuid>/publish/ — sends the saved sequence to the satellite.
+
+    200: {priority_version, published_version}. 404: unknown satellite. 503: database failure.
+    """
+
+    write_options = (opt.SATELLITE_PRIORITIES,)
+
+    def post(self, request, satellite_uuid):
+        return _run(SatellitePrioritiesService.publish, satellite_uuid, request.user)
