@@ -14,11 +14,9 @@ class PrioritySelectionMode(TimeAuditModel, ActiveModel):
 
     code = models.CharField(max_length=30, unique=True)
     name = models.CharField(max_length=60)
-    sort_order = models.PositiveSmallIntegerField(default=0)
-
     class Meta:
         db_table = "satellites_priority_selection_mode"
-        ordering = ["sort_order", "code"]
+        ordering = ["code"]
         constraints = [
             models.CheckConstraint(
                 condition=Q(code__in=["COLOR", "SIZE", "SKU"]),
