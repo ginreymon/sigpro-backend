@@ -50,6 +50,14 @@ class SatellitePrioritiesService:
         }
 
     @staticmethod
+    def get_order_detail(satellite_uuid, doc_type, number, id_plan="300", repository=SatelliteRepository):
+        """OP detail with the satellite's own records (sp_detalle_op_produccion_satellite_json); None when empty."""
+        satellite_id = next((i for i, u in repository.get_uuid_by_local_id().items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        return repository.get_op_detail_json(doc_type, number, id_plan, satellite_id)
+
+    @staticmethod
     def save_orders(satellite_uuid, version, op_rowids, user,
                     repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Persists the OP sequence of a satellite; returns {"priority_version", "published_version"}.
