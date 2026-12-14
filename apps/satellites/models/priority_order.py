@@ -26,6 +26,8 @@ class PriorityOrder(TimeAuditModel, UserAuditModel):
 
     # Set once the supplies (inputs) of this OP were sent to the satellite; kept while the row is revived.
     inputs_sent = models.BooleanField(default=False)
+    # When the supplies were first sent (UTC); kept on repeated sends. Null for OPs flagged before this column existed.
+    inputs_sent_at = models.DateTimeField(null=True, blank=True)
 
     # Soft delete: set when the OP leaves the satellite's open orders (status 0-2). The unique constraints
     # ignore deleted rows, so their position is freed and the OP can come back later.
