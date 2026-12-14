@@ -133,7 +133,7 @@ class SatellitePrioritiesService:
     @staticmethod
     def _to_public(item, public_id, saved=None):
         """Public shape of one satellite: no internal numeric id of the satellite is exposed."""
-        saved = saved or {"version": 0, "published_version": None, "positions": {}, "inputs_sent": {}}
+        saved = saved or {"version": 0, "published_version": None, "positions": {}}
         parts = (item.get("destination_first_names"), item.get("destination_last_name1"),
                  item.get("destination_last_name2"))
         person_name = " ".join(p.strip() for p in parts if p and p.strip())
@@ -146,10 +146,8 @@ class SatellitePrioritiesService:
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
             "priority_version": saved["version"],
             "published_version": saved["published_version"],
-            "production_orders": [
-                {**o, "inputs_sent": saved["inputs_sent"].get(o["op_rowid"], False)}
-                for o in SatellitePrioritiesService._sorted_orders(
-                    item.get("production_orders") or [], saved["positions"]
-                )
-            ],
+            # inputs_sent travels inside each order's "priority" object, straight from the SP
+            "production_orders": SatellitePrioritiesService._sorted_orders(
+                item.get("production_orders") or [], saved["positions"]
+            ),
         }

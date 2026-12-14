@@ -7,8 +7,7 @@ class PriorityListRepository:
 
     @staticmethod
     def get_saved_by_satellite(satellite_ids=None):
-        """{satellite_id: {"version", "published_version", "positions": {op_rowid: position},
-        "inputs_sent": {op_rowid: bool}}} in two queries."""
+        """{satellite_id: {"version", "published_version", "positions": {op_rowid: position}}} in two queries."""
         lists = PriorityList.objects.all()
         if satellite_ids is not None:
             lists = lists.filter(satellite_id__in=satellite_ids)
@@ -18,16 +17,14 @@ class PriorityListRepository:
                 "version": pl.version,
                 "published_version": pl.published_version,
                 "positions": {},
-                "inputs_sent": {},
             }
             for pl in lists
         }
         rows = PriorityOrder.objects.filter(list_id__in=saved.keys(), is_deleted=False).values_list(
-            "list_id", "op_rowid", "position", "inputs_sent"
+            "list_id", "op_rowid", "position"
         )
-        for list_id, op_rowid, position, inputs_sent in rows:
+        for list_id, op_rowid, position in rows:
             saved[list_id]["positions"][op_rowid] = position
-            saved[list_id]["inputs_sent"][op_rowid] = inputs_sent
         return {entry["satellite_id"]: entry for entry in saved.values()}
 
     @staticmethod
