@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'apps.people',
     'apps.user',
     'apps.production',
+    'apps.satellites',
     'apps.stamping',
     'apps.integration',
     'apps.email_service',
@@ -79,6 +80,12 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "login_attempt": "10/min",
+        "challenge_attempt": "10/min",
+        "reset_token_attempt": "10/min",
+        "token_refresh": "300/min",
+    },
 }
 
 # Every error is the standard envelope {detail, code, errors} (core/exceptions.py).
@@ -367,6 +374,11 @@ LOGGING = {
     },
     "loggers": {
         "django": {
+            "handlers": _LOG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps": {
             "handlers": _LOG_HANDLERS,
             "level": "INFO",
             "propagate": False,

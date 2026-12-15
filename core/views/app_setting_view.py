@@ -2,9 +2,11 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from core.models.app_setting import AppSetting
+from core.repositories.app_setting_repository import AppSettingRepository
 from core.serializers.app_setting_serializer import AppSettingSerializer
 from core.views.audit_model_view import AuditModelViewSet
 from core import option_keys as opt
+from core.utils.app_setting_value import parse_value
 
 
 class AppSettingViewSet(AuditModelViewSet):
@@ -20,17 +22,23 @@ class AppSettingViewSet(AuditModelViewSet):
         keys     = request.query_params.get('keys', '')
         all_keys = request.query_params.get('all_keys', '')
 
-        qs = AppSetting.objects.filter(is_active=True)
-
-        if names:
-            qs = qs.filter(name__in=[n.strip() for n in names.split(',')])
-        elif ids:
-            qs = qs.filter(id__in=[i.strip() for i in ids.split(',')])
-        elif keys:
-            qs = qs.filter(key__in=[k.strip() for k in keys.split(',')])
-        elif all_keys:
-            qs = qs.filter(key__isnull=False)
-        else:
+        qs = AppSettingRepository.active_matching(
+            names=[n.strip() for n in names.split(',')] if names else None,
+            ids=[i.strip() for i in ids.split(',')] if ids else None,
+            keys=[k.strip() for k in keys.split(',')] if keys else None,
+            all_keys=bool(all_keys),
+        )
+        if qs is None:
             return Response([])
 
-        return Response(list(qs.values('id', 'name', 'key', 'value')))
+        result = []
+        for s in qs:
+            try:
+                typed = parse_value(s.data_type.code, s.value)
+            except ValueError:
+                typed = None
+            result.append({
+                'id': s.id, 'name': s.name, 'key': s.key, 'value': s.value,
+                'data_type_code': s.data_type.code, 'typed_value': typed,
+            })
+        return Response(result)

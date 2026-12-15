@@ -5,6 +5,7 @@ from django.db import connection
 
 from apps.common.mappers.recursive_mapper import translate_keys
 from core.models.app_setting import AppSetting
+from core.utils.app_setting_value import parse_value
 
 SHOW_ALL_ORDERS_SETTING_KEY = "SHOW_ALL_PRODUCTION_ORDERS"
 # Read by dbo.fn_estados_validos_orden_produccion (SESSION_CONTEXT) to also admit ERP state 9.
@@ -12,14 +13,19 @@ SHOW_ALL_ORDERS_CONTEXT_KEY = "show_all_production_orders"
 
 
 def show_all_production_orders() -> bool:
-    """True when the SHOW_ALL_PRODUCTION_ORDERS app setting is enabled. Mirrors the frontend rule
-    (active setting whose value is exactly 'true') so both layers always agree."""
-    value = (
-        AppSetting.objects.filter(key=SHOW_ALL_ORDERS_SETTING_KEY, is_active=True)
-        .values_list("value", flat=True)
+    """True when the SHOW_ALL_PRODUCTION_ORDERS app setting is enabled (active, BOOLEAN true).
+    Mirrors the frontend typed rule so both layers always agree."""
+    setting = (
+        AppSetting.objects.select_related("data_type")
+        .filter(key=SHOW_ALL_ORDERS_SETTING_KEY, is_active=True)
         .first()
     )
-    return value == "true"
+    if setting is None:
+        return False
+    try:
+        return parse_value(setting.data_type.code, setting.value) is True
+    except ValueError:
+        return False
 
 
 @contextmanager

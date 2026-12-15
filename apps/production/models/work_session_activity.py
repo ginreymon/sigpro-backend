@@ -50,13 +50,6 @@ class WorkSessionActivity(TimeAuditModel, UserAuditModel, ActiveModel):
             for emp in self.employee_snapshots.select_related("employee").all()
         ]
 
-    @property
-    def total_time_minutes(self):
-        if not self.ended_at:
-            return None
-
-        delta = self.ended_at - self.started_at
-        return delta.total_seconds() / 60
 
     @property
     def is_paused(self):

@@ -12,7 +12,8 @@ from apps.production.services.employee_assignment_service import (
     validate_employees_active,
 )
 from apps.production.services.exceptions import SessionRuleError
-from core.models.app_setting import AppSetting
+from core.repositories.app_setting_repository import AppSettingRepository
+from core.utils.app_setting_value import parse_value
 
 COLOMBIA_TZ = ZoneInfo("America/Bogota")
 DEFAULT_GRACE_HOURS = 8
@@ -20,13 +21,9 @@ DEFAULT_GRACE_HOURS = 8
 
 def get_grace_hours() -> int:
     try:
-        value = (
-            AppSetting.objects.filter(key="GRACE_HOURS", is_active=True)
-            .values_list("value", flat=True)
-            .first()
-        )
-        if value is not None:
-            return int(value)
+        setting = AppSettingRepository.find_active_by_key("GRACE_HOURS")
+        if setting is not None:
+            return int(parse_value(setting.data_type.code, setting.value))
     except (ValueError, TypeError):
         pass
     return DEFAULT_GRACE_HOURS
@@ -193,6 +190,22 @@ def close(session):
 
     session.close_session()
     return WorkSessionRepository.get_detail(session.pk)
+
+
+def clone_session(session_id, create_from_payload):
+    """
+    Closes session `session_id` if it is still open (same logic as close()), then
+    calls `create_from_payload(clone_payload(session))` to create the new one.
+    One transaction: if the close or the creation fails, nothing is persisted.
+    Returns what `create_from_payload` returns.
+    """
+    with transaction.atomic():
+        session = WorkSessionRepository.lock_by_id(session_id)
+        if not session.is_closed:
+            session = close(session)
+            if not session.is_closed:
+                raise SessionRuleError({"detail": "No se pudo cerrar la jornada (sesión) original."})
+        return create_from_payload(clone_payload(session))
 
 
 def close_active_session(user):

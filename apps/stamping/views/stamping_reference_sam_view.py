@@ -1,3 +1,5 @@
+from django.db import IntegrityError
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from core.views.base_model_view import BaseModelViewSet
 from apps.production.models import SkuItemLocal
@@ -14,6 +16,24 @@ class StampingReferenceSamViewSet(BaseModelViewSet):
     )
     serializer_class = StampingReferenceSamSerializer
     search_fields = ["reference_code", "reference"]
+
+    def perform_create(self, serializer):
+        try:
+            super().perform_create(serializer)
+        except IntegrityError:
+            raise self._duplicate_reference_error()
+
+    def perform_update(self, serializer):
+        try:
+            super().perform_update(serializer)
+        except IntegrityError:
+            raise self._duplicate_reference_error()
+
+    @staticmethod
+    def _duplicate_reference_error():
+        # Race on the unique reference_code: the serializer check passed but the DB rejected it.
+        # The DRF exception handler wraps this in the {detail, code, errors} envelope (400).
+        return ValidationError({'reference_code': ['Ya existe una referencia con este código.']})
 
     def _serializer_context_with_skus(self, objs):
         rowid_items = {obj.rowid_item for obj in objs}

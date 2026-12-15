@@ -9,6 +9,8 @@ from apps.production.models import WorkSession
 from apps.production.serializers.production_record_serializer import ProductionRecordSerializer
 from apps.production.serializers.work_break_record_serializer import WorkBreakRecordSerializer
 from apps.production.services import work_session_setup_service
+from core import option_keys as opt
+from core.permissions import user_option_keys
 from core.serializers.audit_serializer import AuditSerializer
 
 
@@ -47,6 +49,14 @@ class WorkSessionSerializer(AuditSerializer):
 
         if employee_ids and not module and not self.instance:
             raise ValidationError("Debe indicar module_id al enviar employee_ids.")
+
+        request = self.context.get("request")
+        if request is not None and user_option_keys(request.user, request).isdisjoint(opt.SESSION_EDITORS_ADMIN):
+            # Only session editors may change the session times or reopen its editing.
+            attrs.pop("started_at", None)
+            attrs.pop("ended_at", None)
+            if attrs.get("editing_finalized") is False:
+                attrs.pop("editing_finalized")
 
         return attrs
 
