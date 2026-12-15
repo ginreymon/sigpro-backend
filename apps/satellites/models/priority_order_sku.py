@@ -1,5 +1,4 @@
 from django.db import models
-from django.db.models import Q
 from core.models.audit_model import TimeAuditModel, UserAuditModel
 
 
@@ -36,7 +35,6 @@ class PriorityOrderSku(TimeAuditModel, UserAuditModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["order", "sku_rowid"],
-                condition=Q(is_deleted=False),
                 name="uq_priority_order_sku_order_sku",
             ),
         ]
