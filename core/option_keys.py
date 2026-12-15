@@ -30,6 +30,9 @@ STAMP_SHIFT_CYCLES = "stamping/shift-cycles"
 MACHINES_CONFIG = "stamping/machines-config"
 AUDITORY = "stamping/auditory"
 
+# satellites
+SATELLITE_PRIORITIES = "satellites/priorities"
+
 # integration
 MANUAL_INTEGRATION = "integration/manual-integration"
 SIESA_OUTBOUND = "integration/siesa-outbound"

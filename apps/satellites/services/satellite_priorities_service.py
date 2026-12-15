@@ -1,7 +1,11 @@
+import json
 import logging
 
+from django.db import transaction
+
+from apps.satellites.repositories.priority_list_repository import PriorityListRepository
 from apps.satellites.repositories.satellite_repository import SatelliteRepository
-from apps.satellites.services.exceptions import SatelliteNotFoundError
+from apps.satellites.services.exceptions import PriorityConflictError, SatelliteNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -11,7 +15,7 @@ EMPTY_STATISTICS = {"to_send": 0, "to_pick_up": 0, "in_confection": 0, "received
 class SatellitePrioritiesService:
 
     @staticmethod
-    def get_priorities(satellite_uuid=None, repository=SatelliteRepository):
+    def get_priorities(satellite_uuid=None, repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Satellites with their statistics and open production orders.
 
         The SQL procedure owns the business rules; this only swaps the internal numeric
@@ -27,14 +31,18 @@ class SatellitePrioritiesService:
                 raise SatelliteNotFoundError(str(satellite_uuid))
 
         data = repository.get_priorities_json(local_id) or {}
+        saved_by_satellite = list_repository.get_saved_by_satellite([local_id] if local_id else None)
 
         satellites = []
         for item in data.get("satellites", []):
-            public_id = uuid_by_id.get(item.pop("satellite_id", None))
+            satellite_id = item.pop("satellite_id", None)
+            public_id = uuid_by_id.get(satellite_id)
             if public_id is None:
                 logger.warning("Satellite without public UUID skipped in priorities response")
                 continue
-            satellites.append(SatellitePrioritiesService._to_public(item, public_id))
+            satellites.append(
+                SatellitePrioritiesService._to_public(item, public_id, saved_by_satellite.get(satellite_id))
+            )
 
         return {
             "statistics": data.get("statistics") or dict(EMPTY_STATISTICS),
@@ -42,8 +50,69 @@ class SatellitePrioritiesService:
         }
 
     @staticmethod
-    def _to_public(item, public_id):
+    def save_orders(satellite_uuid, version, op_rowids, user,
+                    repository=SatelliteRepository, list_repository=PriorityListRepository):
+        """Persists the OP sequence of a satellite; returns {"priority_version", "published_version"}.
+
+        `version` is the draft version the client loaded (optimistic lock). `op_rowids` must be exactly the
+        satellite's open OPs, otherwise the client view is stale and a conflict is raised.
+        """
+        satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
+        if len(set(op_rowids)) != len(op_rowids) or set(op_rowids) != set(open_ops):
+            raise PriorityConflictError("OP list out of date")
+
+        with transaction.atomic():
+            priority_list = list_repository.get_or_create_for_update(satellite_id, user)
+            if priority_list.version != version:
+                raise PriorityConflictError("Version out of date")
+            list_repository.replace_orders(
+                priority_list,
+                [(r, (open_ops[r].get("document_type") or "").strip(), open_ops[r].get("document_number"))
+                 for r in op_rowids],
+                user,
+            )
+            new_version = list_repository.bump_version(priority_list, user)
+        return {"priority_version": new_version, "published_version": priority_list.published_version}
+
+    @staticmethod
+    def publish(satellite_uuid, user, repository=SatelliteRepository, list_repository=PriorityListRepository):
+        """Sends the saved sequence to the satellite: appends a publication snapshot of the current version."""
+        satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
+
+        with transaction.atomic():
+            priority_list = list_repository.get_or_create_for_update(satellite_id, user)
+            if priority_list.published_version != priority_list.version:  # already sent: nothing to do
+                positions = list_repository.get_saved_by_satellite([satellite_id]).get(satellite_id, {}).get(
+                    "positions", {}
+                )
+                ordered = SatellitePrioritiesService._sorted_orders(list(open_ops.values()), positions)
+                payload = json.dumps(
+                    [{"position": i, "op_rowid": o["op_rowid"], "op_type": (o.get("document_type") or "").strip(),
+                      "op_number": o.get("document_number")} for i, o in enumerate(ordered, start=1)]
+                )
+                list_repository.publish(priority_list, payload, user)
+        return {"priority_version": priority_list.version, "published_version": priority_list.published_version}
+
+    @staticmethod
+    def _open_ops(satellite_uuid, repository):
+        """(local satellite id, {op_rowid: order}) of the satellite's open OPs, from the SQL procedure."""
+        uuid_by_id = repository.get_uuid_by_local_id()
+        satellite_id = next((i for i, u in uuid_by_id.items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        data = repository.get_priorities_json(satellite_id) or {}
+        orders = [o for s in data.get("satellites", []) for o in s.get("production_orders") or []]
+        return satellite_id, {o["op_rowid"]: o for o in orders}
+
+    @staticmethod
+    def _sorted_orders(orders, positions):
+        """Saved position first; OPs without one (new assignments) go last in their original order."""
+        return sorted(orders, key=lambda o: positions.get(o["op_rowid"], float("inf")))
+
+    @staticmethod
+    def _to_public(item, public_id, saved=None):
         """Public shape of one satellite: no internal numeric id of the satellite is exposed."""
+        saved = saved or {"version": 0, "published_version": None, "positions": {}}
         parts = (item.get("destination_first_names"), item.get("destination_last_name1"),
                  item.get("destination_last_name2"))
         person_name = " ".join(p.strip() for p in parts if p and p.strip())
@@ -54,5 +123,9 @@ class SatellitePrioritiesService:
             "nit": (item.get("destination_nit") or "").strip() or None,
             "is_active": item.get("is_active"),
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
-            "production_orders": item.get("production_orders") or [],
+            "priority_version": saved["version"],
+            "published_version": saved["published_version"],
+            "production_orders": SatellitePrioritiesService._sorted_orders(
+                item.get("production_orders") or [], saved["positions"]
+            ),
         }

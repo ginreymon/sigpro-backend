@@ -1,15 +1,11 @@
 from django.db import models
 from apps.common.models.tep_integration_record import TepIntegrationRecord
 from apps.common.models.op_work_record import OpWorkRecord
+from apps.common.models.sku_quantity_record import SkuQuantityRecord
 
 
-class ProductionRecord(OpWorkRecord, TepIntegrationRecord):
-
-    sku_rowid = models.BigIntegerField()
-
-    planned_quantity = models.DecimalField(max_digits=10, decimal_places=2)
-    scrap_quantity = models.DecimalField(max_digits=10, decimal_places=2)
-    rejected_quantity = models.DecimalField(max_digits=10, decimal_places=2)
+class ProductionRecord(OpWorkRecord, TepIntegrationRecord, SkuQuantityRecord):
+    # sku_rowid and the planned / scrap / rejected quantities come from SkuQuantityRecord.
 
     # SAM snapshot of the SKU's reference taken when the record was created; never recalculated from the master.
     applied_sam = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
