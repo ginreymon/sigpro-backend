@@ -58,6 +58,17 @@ class PriorityListRepository:
             order.save()
 
     @staticmethod
+    def mark_inputs_sent(satellite_id, op_rowid, user):
+        """Sets inputs_sent on the satellite's active order; False when the OP is not in its saved list.
+
+        The send date is stamped once: a repeated send keeps the first one.
+        """
+        orders = PriorityOrder.objects.filter(list__satellite_id=satellite_id, op_rowid=op_rowid, is_deleted=False)
+        now = timezone.now()
+        orders.filter(inputs_sent_at__isnull=True).update(inputs_sent_at=now)
+        return orders.update(inputs_sent=True, updated_by=user, updated_at=now) > 0
+
+    @staticmethod
     def bump_version(priority_list, user):
         priority_list.version += 1
         priority_list.updated_by = user

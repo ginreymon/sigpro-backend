@@ -12,8 +12,8 @@ class SatelliteRecord(OpReference, SkuQuantityRecord):
         related_name="satellite_records",
     )
 
-    # Quantity still to be collected ("por cobrar").
-    pending_collection_quantity = models.DecimalField(max_digits=10, decimal_places=2)
+    # Quantity whose payment is still pending to be collected from the company ("por cobrar": money, not pick-up).
+    pending_to_collect_quantity = models.DecimalField(max_digits=10, decimal_places=2)
 
     status = models.ForeignKey(
         "satellites.SatelliteRecordStatus",

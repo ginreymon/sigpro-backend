@@ -5,7 +5,9 @@ from django.db import transaction
 
 from apps.satellites.repositories.priority_list_repository import PriorityListRepository
 from apps.satellites.repositories.satellite_repository import SatelliteRepository
-from apps.satellites.services.exceptions import PriorityConflictError, SatelliteNotFoundError
+from apps.satellites.services.exceptions import (
+    PriorityConflictError, PriorityOrderNotFoundError, SatelliteNotFoundError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,16 +52,27 @@ class SatellitePrioritiesService:
         }
 
     @staticmethod
-    def save_orders(satellite_uuid, version, op_rowids, user,
+    def get_order_detail(satellite_uuid, doc_type, number, id_plan="300", repository=SatelliteRepository):
+        """OP detail with the satellite's own records (sp_detalle_op_produccion_satellite_json); None when empty."""
+        satellite_id = next((i for i, u in repository.get_uuid_by_local_id().items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        return repository.get_op_detail_json(doc_type, number, id_plan, satellite_id)
+
+    @staticmethod
+    def save_orders(satellite_uuid, version, op_rowids, user, inputs_sent_op_rowid=None,
                     repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Persists the OP sequence of a satellite; returns {"priority_version", "published_version"}.
 
         `version` is the draft version the client loaded (optimistic lock). `op_rowids` must be exactly the
         satellite's open OPs, otherwise the client view is stale and a conflict is raised.
+        `inputs_sent_op_rowid`, when given, also marks that OP's inputs as sent in the same transaction.
         """
         satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
         if len(set(op_rowids)) != len(op_rowids) or set(op_rowids) != set(open_ops):
             raise PriorityConflictError("OP list out of date")
+        if inputs_sent_op_rowid is not None and inputs_sent_op_rowid not in open_ops:
+            raise PriorityOrderNotFoundError(str(inputs_sent_op_rowid))
 
         with transaction.atomic():
             priority_list = list_repository.get_or_create_for_update(satellite_id, user)
@@ -71,8 +84,21 @@ class SatellitePrioritiesService:
                  for r in op_rowids],
                 user,
             )
+            if inputs_sent_op_rowid is not None:
+                list_repository.mark_inputs_sent(satellite_id, inputs_sent_op_rowid, user)
             new_version = list_repository.bump_version(priority_list, user)
         return {"priority_version": new_version, "published_version": priority_list.published_version}
+
+    @staticmethod
+    def mark_inputs_sent(satellite_uuid, op_rowid, user, repository=SatelliteRepository,
+                         list_repository=PriorityListRepository):
+        """Marks the OP's inputs as sent to the satellite; idempotent. Returns {"op_rowid", "inputs_sent"}."""
+        satellite_id = next((i for i, u in repository.get_uuid_by_local_id().items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        if not list_repository.mark_inputs_sent(satellite_id, op_rowid, user):
+            raise PriorityOrderNotFoundError(str(op_rowid))
+        return {"op_rowid": op_rowid, "inputs_sent": True}
 
     @staticmethod
     def publish(satellite_uuid, user, repository=SatelliteRepository, list_repository=PriorityListRepository):
@@ -125,6 +151,7 @@ class SatellitePrioritiesService:
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
             "priority_version": saved["version"],
             "published_version": saved["published_version"],
+            # inputs_sent travels inside each order's "priority" object, straight from the SP
             "production_orders": SatellitePrioritiesService._sorted_orders(
                 item.get("production_orders") or [], saved["positions"]
             ),

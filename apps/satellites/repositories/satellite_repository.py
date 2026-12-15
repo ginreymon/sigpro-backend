@@ -20,6 +20,15 @@ class SatelliteRepository:
         )
 
     @staticmethod
+    def get_op_detail_json(tipo_docto: str, consec_docto: int, id_plan: str = "300", satellite_local_id=None):
+        """Runs sp_detalle_op_produccion_satellite_json: same JSON contract as the production OP detail,
+        with colorRows built from satellite records. None when it returns no data."""
+        return exec_json_procedure(
+            "sp_detalle_op_produccion_satellite_json",
+            [tipo_docto, consec_docto, id_plan, satellite_local_id],
+        )
+
+    @staticmethod
     def get_uuid_by_local_id() -> dict:
         """{production_employee_local.id: UUID} of every satellite, in a single query.
 
