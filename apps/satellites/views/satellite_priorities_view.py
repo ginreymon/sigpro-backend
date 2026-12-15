@@ -23,7 +23,8 @@ class SatellitePrioritiesView(APIView):
         "statistics": {to_send, to_pick_up, in_confection, received, total},
         "production_orders": [{op_rowid, document_id, document_type, document_number,
           created_at, status, reference, reference_rowid, destination,
-          destination_master_rowid, destination_master_id, destination_note}]
+          destination_master_rowid, destination_master_id, destination_note,
+          selectionMode ("COLOR"|"SIZE"|"SKU"|null), priority}]
       }]
     }
     400: invalid `satellite` UUID. 404: unknown satellite. 503: database failure.
