@@ -138,6 +138,7 @@ def fake_list_repository(version=3, published_version=3):
     repo.bump_version.return_value = version + 1
     repo.get_saved_by_satellite.return_value = {}
     repo.get_skus_by_op.return_value = {}
+    repo.get_selection_mode_by_op.return_value = {}
     return repo
 
 
@@ -164,6 +165,11 @@ class SaveOrdersSkusTests(SimpleTestCase):
         repo.replace_skus.assert_not_called()
         self.assertEqual(result["priority_version"], 4)
 
+    def test_missing_selection_mode_is_passed_as_none(self):
+        items = [{"sku_rowid": 1, "position": 1}]
+        _, repo = self.save([{"op_rowid": 1, "items": items}])
+        repo.replace_skus.assert_called_once_with(repo.get_or_create_for_update.return_value, 1, None, items, "user")
+
     def test_empty_sku_list_clears_the_skus_of_that_op(self):
         _, repo = self.save([{"op_rowid": 1, "selection_mode": "SKU", "items": []}])
         repo.replace_skus.assert_called_once()
@@ -185,22 +191,25 @@ class SaveOrdersSkusTests(SimpleTestCase):
 @patch(f"{SERVICE_MODULE}.transaction", MagicMock())
 class PublishSkusSnapshotTests(SimpleTestCase):
 
-    def publish(self, skus_by_op, version=4, published=3):
+    def publish(self, skus_by_op, version=4, published=3, mode_by_op=None):
         list_repo = fake_list_repository(version=version, published_version=published)
         list_repo.get_skus_by_op.return_value = skus_by_op
+        list_repo.get_selection_mode_by_op.return_value = mode_by_op or {}
         SatellitePrioritiesService.publish(
             UUID_10144, "user", repository=ops_repository([1, 2]), list_repository=list_repo,
         )
         return list_repo
 
     def test_snapshot_carries_the_skus_of_each_op(self):
-        skus = [{"position": 1, "sku_rowid": 10, "selection_mode": "COLOR"}]
-        repo = self.publish({1: skus})
+        skus = [{"position": 1, "sku_rowid": 10}]
+        repo = self.publish({1: skus}, mode_by_op={1: "COLOR"})
         payload = json.loads(repo.publish.call_args[0][1])
         by_op = {o["op_rowid"]: o for o in payload}
         self.assertEqual(by_op[1]["skus"], skus)
+        self.assertEqual(by_op[1]["selection_mode"], "COLOR")
         self.assertEqual(by_op[2]["skus"], [])
-        self.assertEqual({"position", "op_rowid", "op_type", "op_number", "skus"}, set(payload[0]))
+        self.assertIsNone(by_op[2]["selection_mode"])
+        self.assertEqual({"position", "op_rowid", "op_type", "op_number", "selection_mode", "skus"}, set(payload[0]))
 
     def test_already_published_version_writes_no_snapshot(self):
         repo = self.publish({}, version=3, published=3)
@@ -228,6 +237,12 @@ class SaveSerializerSkusTests(SimpleTestCase):
     def test_position_must_be_at_least_one(self):
         items = [{"sku_rowid": 1, "position": 0}]
         self.assertFalse(self.body(skus=[{"op_rowid": 1, "selection_mode": "SKU", "items": items}]).is_valid())
+
+    def test_selection_mode_is_optional_and_nullable(self):
+        items = [{"sku_rowid": 1, "position": 1}]
+        for sel in ({"op_rowid": 1, "items": items}, {"op_rowid": 1, "selection_mode": None, "items": items}):
+            s = self.body(skus=[sel])
+            self.assertTrue(s.is_valid(), s.errors)
 
     def test_unknown_selection_mode_rejected(self):
         self.assertFalse(self.body(skus=[{"op_rowid": 1, "selection_mode": "ROW", "items": [{"sku_rowid": 1, "position": 1}]}]).is_valid())

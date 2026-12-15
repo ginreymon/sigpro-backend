@@ -24,6 +24,15 @@ class PriorityOrder(TimeAuditModel, UserAuditModel):
     # the SKUs of one OP never conflicts with the OP ordering or with the SKUs of another OP.
     sku_version = models.PositiveIntegerField(default=0)
 
+    # How the SKUs of this OP were selected in the grid (COLOR, SIZE or SKU); NULL when none was chosen.
+    selection_mode = models.ForeignKey(
+        "satellites.PrioritySelectionMode",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="orders",
+    )
+
     # Set once the supplies (inputs) of this OP were sent to the satellite; kept while the row is revived.
     inputs_sent = models.BooleanField(default=False)
     # When the supplies were first sent (UTC); kept on repeated sends. Null for OPs flagged before this column existed.

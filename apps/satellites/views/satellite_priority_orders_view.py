@@ -43,7 +43,7 @@ def _run(action, *args):
 class SatellitePriorityOrdersView(APIView):
     """PUT /api/v1/satellites/priorities/<uuid>/orders/  {version, order: [op_rowid...], inputs_sent_op_rowid?, skus?}
 
-    `skus` (optional): [{op_rowid (in `order`), selection_mode: COLOR|SIZE|SKU, items: [{sku_rowid, position}]}];
+    `skus` (optional): [{op_rowid (in `order`), selection_mode?: COLOR|SIZE|SKU|null (stored on the OP), items: [{sku_rowid, position}]}];
     `position` is the order number of the grid column holding the SKU (SKUs of one column share it). That OP's
     SKU rows are rewritten and its `sku_version` is bumped. Published with the OPs.
     `inputs_sent_op_rowid` (optional, must be in `order`) also marks that OP's inputs as sent, atomically.

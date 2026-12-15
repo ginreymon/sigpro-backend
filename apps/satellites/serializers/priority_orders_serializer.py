@@ -14,8 +14,11 @@ class PrioritySkuSelectionSerializer(serializers.Serializer):
     """The SKUs picked in the grid of one OP, each with the order number of its column."""
 
     op_rowid = serializers.IntegerField()
+    # Selection mode of the OP; omitted or null persists NULL.
     selection_mode = serializers.ChoiceField(
-        choices=[PrioritySelectionMode.COLOR, PrioritySelectionMode.SIZE, PrioritySelectionMode.SKU]
+        choices=[PrioritySelectionMode.COLOR, PrioritySelectionMode.SIZE, PrioritySelectionMode.SKU],
+        required=False,
+        allow_null=True,
     )
     items = PrioritySkuPositionSerializer(many=True, allow_empty=True)
 

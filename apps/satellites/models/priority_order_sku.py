@@ -14,13 +14,6 @@ class PriorityOrderSku(TimeAuditModel, UserAuditModel):
     # ERP SKU rowid (SkuItemLocal.rowid); it already encodes color and size, so they are not stored here.
     sku_rowid = models.BigIntegerField()
 
-    # How the SKU was selected (COLOR, SIZE or SKU); the default row is looked up by migration/service.
-    selection_mode = models.ForeignKey(
-        "satellites.PrioritySelectionMode",
-        on_delete=models.PROTECT,
-        related_name="order_skus",
-    )
-
     # Order number of the grid column that holds the SKU inside its OP (1..K); SKUs of the same column share it.
     # Unrelated to the OP's own position.
     position = models.PositiveIntegerField()

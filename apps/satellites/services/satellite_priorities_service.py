@@ -67,7 +67,7 @@ class SatellitePrioritiesService:
         `version` is the draft version the client loaded (optimistic lock). `op_rowids` must be exactly the
         satellite's open OPs, otherwise the client view is stale and a conflict is raised.
         `inputs_sent_op_rowid`, when given, also marks that OP's inputs as sent in the same transaction.
-        `skus` [{op_rowid, selection_mode, items: [{sku_rowid, position}]}] rewrites the SKU positions of those OPs (must be in `op_rowids`).
+        `skus` [{op_rowid, selection_mode?, items: [{sku_rowid, position}]}] (mode stored on the OP, NULL if absent) rewrites the SKU positions of those OPs (must be in `op_rowids`).
         """
         satellite_id, open_ops = SatellitePrioritiesService._open_ops(satellite_uuid, repository)
         if len(set(op_rowids)) != len(op_rowids) or set(op_rowids) != set(open_ops):
@@ -89,7 +89,7 @@ class SatellitePrioritiesService:
             )
             for selection in skus or []:
                 list_repository.replace_skus(
-                    priority_list, selection["op_rowid"], selection["selection_mode"], selection["items"], user
+                    priority_list, selection["op_rowid"], selection.get("selection_mode"), selection["items"], user
                 )
             if inputs_sent_op_rowid is not None:
                 list_repository.mark_inputs_sent(satellite_id, inputs_sent_op_rowid, user)
@@ -120,9 +120,11 @@ class SatellitePrioritiesService:
                 )
                 ordered = SatellitePrioritiesService._sorted_orders(list(open_ops.values()), positions)
                 skus_by_op = list_repository.get_skus_by_op(priority_list)
+                mode_by_op = list_repository.get_selection_mode_by_op(priority_list)
                 payload = json.dumps(
                     [{"position": i, "op_rowid": o["op_rowid"], "op_type": (o.get("document_type") or "").strip(),
-                      "op_number": o.get("document_number"), "skus": skus_by_op.get(o["op_rowid"], [])}
+                      "op_number": o.get("document_number"), "selection_mode": mode_by_op.get(o["op_rowid"]),
+                      "skus": skus_by_op.get(o["op_rowid"], [])}
                      for i, o in enumerate(ordered, start=1)]
                 )
                 list_repository.publish(priority_list, payload, user)

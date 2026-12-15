@@ -65,13 +65,16 @@ class PriorityListRepository:
     def replace_skus(priority_list, op_rowid, selection_mode, items, user):
         """Rewrites the SKU rows of the OP's active order from `items` [{sku_rowid, position}]; bumps `sku_version`.
 
+        `selection_mode` (COLOR|SIZE|SKU or None) is stored on the order itself; None persists NULL.
         `position` is the order number of the grid column holding the SKU, so several SKUs may share it. Active rows
         are soft-deleted first (SKUs no longer selected stay deleted), then each SKU is revived or created.
         The caller holds the list lock, so this is race-free.
         """
-        mode = PrioritySelectionMode.objects.filter(code=selection_mode, is_active=True).first()
-        if mode is None:  # seeded by migration 0003; a missing row is a deployment problem, not a client error
-            raise DatabaseError(f"Selection mode {selection_mode} is missing or inactive")
+        mode = None
+        if selection_mode is not None:
+            mode = PrioritySelectionMode.objects.filter(code=selection_mode, is_active=True).first()
+            if mode is None:  # seeded by migration 0003; a missing row is a deployment problem, not a client error
+                raise DatabaseError(f"Selection mode {selection_mode} is missing or inactive")
         order = PriorityOrder.objects.get(list=priority_list, op_rowid=op_rowid, is_deleted=False)
         now = timezone.now()
         existing = {s.sku_rowid: s for s in PriorityOrderSku.objects.filter(order=order)}
@@ -83,29 +86,34 @@ class PriorityListRepository:
             sku = existing.get(sku_rowid)
             if sku is None:
                 PriorityOrderSku.objects.create(
-                    order=order, sku_rowid=sku_rowid, selection_mode=mode, position=position,
-                    created_by=user, updated_by=user,
+                    order=order, sku_rowid=sku_rowid, position=position, created_by=user, updated_by=user,
                 )
                 continue
-            sku.selection_mode, sku.position = mode, position
+            sku.position = position
             sku.is_deleted, sku.deleted_at, sku.updated_by = False, None, user
             sku.save()
-        PriorityOrder.objects.filter(pk=order.pk).update(sku_version=F("sku_version") + 1, updated_by=user, updated_at=now)
+        PriorityOrder.objects.filter(pk=order.pk).update(
+            selection_mode=mode, sku_version=F("sku_version") + 1, updated_by=user, updated_at=now
+        )
 
     @staticmethod
     def get_skus_by_op(priority_list):
-        """{op_rowid: [{"position", "sku_rowid", "selection_mode"}]} of the list's active OPs, ordered by column position."""
+        """{op_rowid: [{"position", "sku_rowid"}]} of the list's active OPs, ordered by column position."""
         rows = PriorityOrderSku.objects.filter(
             order__list=priority_list, order__is_deleted=False, is_deleted=False
-        ).order_by("order_id", "position", "sku_rowid").values_list(
-            "order__op_rowid", "position", "sku_rowid", "selection_mode__code"
-        )
+        ).order_by("order_id", "position", "sku_rowid").values_list("order__op_rowid", "position", "sku_rowid")
         result = {}
-        for op_rowid, position, sku_rowid, mode in rows:
-            result.setdefault(op_rowid, []).append(
-                {"position": position, "sku_rowid": sku_rowid, "selection_mode": mode}
-            )
+        for op_rowid, position, sku_rowid in rows:
+            result.setdefault(op_rowid, []).append({"position": position, "sku_rowid": sku_rowid})
         return result
+
+    @staticmethod
+    def get_selection_mode_by_op(priority_list):
+        """{op_rowid: "COLOR"|"SIZE"|"SKU"} of the list's active OPs that have a selection mode."""
+        return dict(
+            PriorityOrder.objects.filter(list=priority_list, is_deleted=False, selection_mode__isnull=False)
+            .values_list("op_rowid", "selection_mode__code")
+        )
 
     @staticmethod
     def mark_inputs_sent(satellite_id, op_rowid, user):
