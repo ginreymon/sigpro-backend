@@ -250,3 +250,23 @@ class SaveSerializerSkusTests(SimpleTestCase):
     def test_same_op_twice_rejected(self):
         item = {"op_rowid": 1, "selection_mode": "SKU", "items": [{"sku_rowid": 1, "position": 1}]}
         self.assertFalse(self.body(skus=[item, item]).is_valid())
+
+
+class OrderDetailSelectionModeTests(SimpleTestCase):
+    """get_order_detail passes the SP's root-level selectionMode through (code, or null when unassigned)."""
+
+    def detail(self, selection_mode):
+        repo = MagicMock()
+        repo.get_uuid_by_local_id.return_value = {10144: UUID_10144}
+        repo.get_op_detail_json.return_value = {"rowId": 1, "sam": 2.8, "selectionMode": selection_mode}
+        return SatellitePrioritiesService.get_order_detail(UUID_10144, "PS", 11451, repository=repo), repo
+
+    def test_assigned_selection_mode_is_returned_at_root(self):
+        data, repo = self.detail("COLOR")
+        self.assertEqual(data["selectionMode"], "COLOR")
+        repo.get_op_detail_json.assert_called_once_with("PS", 11451, "300", 10144)
+
+    def test_unassigned_selection_mode_is_null(self):
+        data, _ = self.detail(None)
+        self.assertIn("selectionMode", data)
+        self.assertIsNone(data["selectionMode"])
