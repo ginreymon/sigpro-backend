@@ -1,3 +1,4 @@
+import json
 import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -7,7 +8,10 @@ from django.test import SimpleTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.satellites.repositories.satellite_repository import SatelliteRepository
-from apps.satellites.services.exceptions import SatelliteNotFoundError
+from apps.satellites.serializers.priority_orders_serializer import PriorityOrdersSaveSerializer
+from apps.satellites.services.exceptions import (
+    PriorityConflictError, PriorityOrderNotFoundError, SatelliteNotFoundError,
+)
 from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
 from apps.satellites.views.satellite_priorities_view import SatellitePrioritiesView
 
@@ -116,3 +120,118 @@ class PrioritiesViewTests(SimpleTestCase):
             service.get_priorities.side_effect = DatabaseError("boom")
             response = self.call()
         self.assertEqual(response.status_code, 503)
+
+
+SERVICE_MODULE = "apps.satellites.services.satellite_priorities_service"
+
+
+def ops_repository(op_rowids):
+    payload = {"satellites": [{"satellite_id": 10144, "production_orders": [
+        {"op_rowid": r, "document_type": "OP ", "document_number": r} for r in op_rowids
+    ]}]}
+    return fake_repository(payload)
+
+
+def fake_list_repository(version=3, published_version=3):
+    repo = MagicMock()
+    repo.get_or_create_for_update.return_value = SimpleNamespace(version=version, published_version=published_version)
+    repo.bump_version.return_value = version + 1
+    repo.get_saved_by_satellite.return_value = {}
+    repo.get_skus_by_op.return_value = {}
+    return repo
+
+
+@patch(f"{SERVICE_MODULE}.transaction", MagicMock())
+class SaveOrdersSkusTests(SimpleTestCase):
+
+    def save(self, skus, ops=(1, 2), order=(2, 1), list_repo=None):
+        list_repo = list_repo or fake_list_repository()
+        result = SatellitePrioritiesService.save_orders(
+            UUID_10144, 3, list(order), "user", skus=skus,
+            repository=ops_repository(ops), list_repository=list_repo,
+        )
+        return result, list_repo
+
+    def test_writes_sku_column_positions_after_the_op_order(self):
+        items = [{"sku_rowid": 30, "position": 1}, {"sku_rowid": 10, "position": 1}, {"sku_rowid": 20, "position": 2}]
+        _, repo = self.save([{"op_rowid": 1, "selection_mode": "SIZE", "items": items}])
+        self.assertEqual([c[0] for c in repo.method_calls if c[0] in ("replace_orders", "replace_skus")],
+                         ["replace_orders", "replace_skus"])
+        repo.replace_skus.assert_called_once_with(repo.get_or_create_for_update.return_value, 1, "SIZE", items, "user")
+
+    def test_without_skus_nothing_is_written_to_the_sku_table(self):
+        result, repo = self.save(None)
+        repo.replace_skus.assert_not_called()
+        self.assertEqual(result["priority_version"], 4)
+
+    def test_empty_sku_list_clears_the_skus_of_that_op(self):
+        _, repo = self.save([{"op_rowid": 1, "selection_mode": "SKU", "items": []}])
+        repo.replace_skus.assert_called_once()
+
+    def test_op_outside_the_open_orders_is_rejected_before_writing(self):
+        list_repo = fake_list_repository()
+        with self.assertRaises(PriorityOrderNotFoundError):
+            self.save([{"op_rowid": 99, "selection_mode": "SKU", "items": [{"sku_rowid": 1, "position": 1}]}], list_repo=list_repo)
+        list_repo.replace_skus.assert_not_called()
+        list_repo.replace_orders.assert_not_called()
+
+    def test_stale_version_writes_no_skus(self):
+        list_repo = fake_list_repository(version=5)
+        with self.assertRaises(PriorityConflictError):
+            self.save([{"op_rowid": 1, "selection_mode": "SKU", "items": [{"sku_rowid": 1, "position": 1}]}], list_repo=list_repo)
+        list_repo.replace_skus.assert_not_called()
+
+
+@patch(f"{SERVICE_MODULE}.transaction", MagicMock())
+class PublishSkusSnapshotTests(SimpleTestCase):
+
+    def publish(self, skus_by_op, version=4, published=3):
+        list_repo = fake_list_repository(version=version, published_version=published)
+        list_repo.get_skus_by_op.return_value = skus_by_op
+        SatellitePrioritiesService.publish(
+            UUID_10144, "user", repository=ops_repository([1, 2]), list_repository=list_repo,
+        )
+        return list_repo
+
+    def test_snapshot_carries_the_skus_of_each_op(self):
+        skus = [{"position": 1, "sku_rowid": 10, "selection_mode": "COLOR"}]
+        repo = self.publish({1: skus})
+        payload = json.loads(repo.publish.call_args[0][1])
+        by_op = {o["op_rowid"]: o for o in payload}
+        self.assertEqual(by_op[1]["skus"], skus)
+        self.assertEqual(by_op[2]["skus"], [])
+        self.assertEqual({"position", "op_rowid", "op_type", "op_number", "skus"}, set(payload[0]))
+
+    def test_already_published_version_writes_no_snapshot(self):
+        repo = self.publish({}, version=3, published=3)
+        repo.publish.assert_not_called()
+
+
+class SaveSerializerSkusTests(SimpleTestCase):
+
+    def body(self, **extra):
+        return PriorityOrdersSaveSerializer(data={"version": 0, "order": [1, 2], **extra})
+
+    def test_skus_are_optional(self):
+        self.assertTrue(self.body().is_valid())
+
+    def test_valid_skus(self):
+        items = [{"sku_rowid": 3, "position": 1}, {"sku_rowid": 1, "position": 1}, {"sku_rowid": 2, "position": 2}]
+        s = self.body(skus=[{"op_rowid": 1, "selection_mode": "SIZE", "items": items}])
+        self.assertTrue(s.is_valid(), s.errors)  # SKUs of one column share its position
+        self.assertEqual([i["position"] for i in s.validated_data["skus"][0]["items"]], [1, 1, 2])
+
+    def test_duplicate_sku_rowids_rejected(self):
+        items = [{"sku_rowid": 1, "position": 1}, {"sku_rowid": 1, "position": 2}]
+        self.assertFalse(self.body(skus=[{"op_rowid": 1, "selection_mode": "SKU", "items": items}]).is_valid())
+
+    def test_position_must_be_at_least_one(self):
+        items = [{"sku_rowid": 1, "position": 0}]
+        self.assertFalse(self.body(skus=[{"op_rowid": 1, "selection_mode": "SKU", "items": items}]).is_valid())
+
+    def test_unknown_selection_mode_rejected(self):
+        self.assertFalse(self.body(skus=[{"op_rowid": 1, "selection_mode": "ROW", "items": [{"sku_rowid": 1, "position": 1}]}]).is_valid())
+
+    def test_same_op_twice_rejected(self):
+        item = {"op_rowid": 1, "selection_mode": "SKU", "items": [{"sku_rowid": 1, "position": 1}]}
+        self.assertFalse(self.body(skus=[item, item]).is_valid())

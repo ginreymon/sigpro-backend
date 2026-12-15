@@ -41,8 +41,11 @@ def _run(action, *args):
 
 
 class SatellitePriorityOrdersView(APIView):
-    """PUT /api/v1/satellites/priorities/<uuid>/orders/  {version, order: [op_rowid...], inputs_sent_op_rowid?}
+    """PUT /api/v1/satellites/priorities/<uuid>/orders/  {version, order: [op_rowid...], inputs_sent_op_rowid?, skus?}
 
+    `skus` (optional): [{op_rowid (in `order`), selection_mode: COLOR|SIZE|SKU, items: [{sku_rowid, position}]}];
+    `position` is the order number of the grid column holding the SKU (SKUs of one column share it). That OP's
+    SKU rows are rewritten and its `sku_version` is bumped. Published with the OPs.
     `inputs_sent_op_rowid` (optional, must be in `order`) also marks that OP's inputs as sent, atomically.
     200: {priority_version, published_version}. 400: invalid body. 404: unknown satellite.
     409: stale version or OP list differs from the satellite's open OPs. 503: database failure.
@@ -56,7 +59,7 @@ class SatellitePriorityOrdersView(APIView):
         return _run(
             SatellitePrioritiesService.save_orders,
             satellite_uuid, body.validated_data["version"], body.validated_data["order"], request.user,
-            body.validated_data.get("inputs_sent_op_rowid"),
+            body.validated_data.get("inputs_sent_op_rowid"), body.validated_data.get("skus"),
         )
 
 

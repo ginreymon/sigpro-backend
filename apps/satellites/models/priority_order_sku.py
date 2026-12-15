@@ -4,7 +4,7 @@ from core.models.audit_model import TimeAuditModel, UserAuditModel
 
 
 class PriorityOrderSku(TimeAuditModel, UserAuditModel):
-    """One SKU (color + size) inside an OP of a priority list (SKU-level ordering, independent of the OP rank)."""
+    """One SKU (color + size) inside an OP of a priority list, with the order number of its grid column."""
 
     order = models.ForeignKey(
         "satellites.PriorityOrder",
@@ -22,7 +22,8 @@ class PriorityOrderSku(TimeAuditModel, UserAuditModel):
         related_name="order_skus",
     )
 
-    # Rank of the SKU inside its OP only (1..M); unrelated to the OP's own position.
+    # Order number of the grid column that holds the SKU inside its OP (1..K); SKUs of the same column share it.
+    # Unrelated to the OP's own position.
     position = models.PositiveIntegerField()
 
     # Soft delete, same meaning as in PriorityOrder.
@@ -37,11 +38,6 @@ class PriorityOrderSku(TimeAuditModel, UserAuditModel):
                 fields=["order", "sku_rowid"],
                 condition=Q(is_deleted=False),
                 name="uq_priority_order_sku_order_sku",
-            ),
-            models.UniqueConstraint(
-                fields=["order", "position"],
-                condition=Q(is_deleted=False),
-                name="uq_priority_order_sku_order_position",
             ),
         ]
 
