@@ -47,7 +47,8 @@ class SatellitePriorityOrdersView(APIView):
     `position` is the order number of the grid column holding the SKU (SKUs of one column share it). That OP's
     SKU rows are rewritten and its `sku_version` is bumped. Published with the OPs.
     `inputs_sent_op_rowid` (optional, must be in `order`) also marks that OP's inputs as sent, atomically.
-    200: {priority_version, published_version}. 400: invalid body. 404: unknown satellite.
+    200: {priority_version, published_version, orders?}; `orders` ([{op_rowid, selection_mode, skus: [{position, sku_rowid}]}])
+    is present only when `skus` was sent and holds the final saved state of those OPs. 400: invalid body. 404: unknown satellite.
     409: stale version or OP list differs from the satellite's open OPs. 503: database failure.
     """
 

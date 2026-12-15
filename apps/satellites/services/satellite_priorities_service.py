@@ -64,6 +64,9 @@ class SatellitePrioritiesService:
                     skus=None, repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Persists the OP sequence of a satellite; returns {"priority_version", "published_version"}.
 
+        When `skus` is given the result also has `orders`: [{op_rowid, selection_mode, skus: [{position, sku_rowid}]}]
+        with the final saved state of each rewritten OP.
+
         `version` is the draft version the client loaded (optimistic lock). `op_rowids` must be exactly the
         satellite's open OPs, otherwise the client view is stale and a conflict is raised.
         `inputs_sent_op_rowid`, when given, also marks that OP's inputs as sent in the same transaction.
@@ -94,7 +97,17 @@ class SatellitePrioritiesService:
             if inputs_sent_op_rowid is not None:
                 list_repository.mark_inputs_sent(satellite_id, inputs_sent_op_rowid, user)
             new_version = list_repository.bump_version(priority_list, user)
-        return {"priority_version": new_version, "published_version": priority_list.published_version}
+            saved_ops = {s["op_rowid"] for s in skus or []}
+            if saved_ops:  # final saved state of the rewritten OPs, same readers as the publish snapshot
+                skus_by_op = list_repository.get_skus_by_op(priority_list)
+                mode_by_op = list_repository.get_selection_mode_by_op(priority_list)
+        result = {"priority_version": new_version, "published_version": priority_list.published_version}
+        if saved_ops:
+            result["orders"] = [
+                {"op_rowid": r, "selection_mode": mode_by_op.get(r), "skus": skus_by_op.get(r, [])}
+                for r in op_rowids if r in saved_ops
+            ]
+        return result
 
     @staticmethod
     def mark_inputs_sent(satellite_uuid, op_rowid, user, repository=SatelliteRepository,
