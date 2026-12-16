@@ -43,6 +43,10 @@ class RegisterSerializer(serializers.ModelSerializer):
         if email and UserRepository.email_taken(email):
             raise serializers.ValidationError({"email": "El correo ya existe"})
 
+        if self.context.get("satellite_only"):
+            if employee_id is None or not UserRepository.employee_is_satellite(employee_id):
+                raise serializers.ValidationError({"employee_local_id": "Debe ser un empleado satélite"})
+
         if employee_id is not None:
             if not UserRepository.employee_exists(employee_id):
                 raise serializers.ValidationError(

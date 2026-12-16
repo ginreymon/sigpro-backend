@@ -31,6 +31,12 @@ def has_option_access(user, option_url: str) -> bool:
     return any(k.endswith(f"/{option_url.lower()}") for k in keys)
 
 
+def is_satellite_scoped(user, request=None) -> bool:
+    """True if the user manages accounts only through satellites/accounts (not admin/users)."""
+    keys = user_option_keys(user, request)
+    return opt.SATELLITE_ACCOUNTS in keys and opt.USERS not in keys
+
+
 class RoleOptionPermission(BasePermission):
     """Default permission. Writes are denied unless the view declares `write_options`
     and the user's role holds at least one of them. Reads need only authentication,

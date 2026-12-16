@@ -46,6 +46,10 @@ class UserRepository:
         return EmployeeLocal.objects.filter(id=employee_id).exists()
 
     @staticmethod
+    def employee_is_satellite(employee_id) -> bool:
+        return EmployeeLocal.objects.filter(id=employee_id, is_satellite=True).exists()
+
+    @staticmethod
     def email_taken(email) -> bool:
         return User.objects.filter(email__iexact=email).exists()
 

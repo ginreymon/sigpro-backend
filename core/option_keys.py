@@ -32,6 +32,7 @@ AUDITORY = "stamping/auditory"
 
 # satellites
 SATELLITE_PRIORITIES = "satellites/priorities"
+SATELLITE_ACCOUNTS = "satellites/accounts"
 
 # integration
 MANUAL_INTEGRATION = "integration/manual-integration"

@@ -20,7 +20,8 @@ from apps.user.models import PasswordResetToken
 from apps.user.repositories.user_repository import UserRepository
 from apps.user.services import otp_service, password_reset_service
 from core.exceptions import error_response
-from core.permissions import has_option_access
+from core.permissions import has_option_access, is_satellite_scoped
+from core import option_keys as opt
 from core.throttles import (
     ChallengeAttemptThrottle, LoginAttemptThrottle, ResetTokenThrottle, TokenRefreshThrottle,
 )
@@ -76,13 +77,15 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated], url_path='register')
     def register(self, request):
 
-        if not has_option_access(request.user, "users"):
+        if not (has_option_access(request.user, "users") or has_option_access(request.user, opt.SATELLITE_ACCOUNTS)):
             return error_response(
                 "No tiene permisos para realizar esta acción.", status_code=status.HTTP_403_FORBIDDEN,
                 code="permission_denied", legacy={"message": "No tiene permisos para realizar esta acción."},
             )
 
-        serializer = RegisterSerializer(data=request.data)
+        serializer = RegisterSerializer(
+            data=request.data, context={"satellite_only": is_satellite_scoped(request.user, request)}
+        )
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
 
