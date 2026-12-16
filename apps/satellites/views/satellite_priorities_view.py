@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.satellites.repositories.satellite_repository import SatelliteRepository
 from apps.satellites.serializers.priorities_query_serializer import PrioritiesQuerySerializer
 from apps.satellites.services.exceptions import SatelliteNotFoundError
 from apps.satellites.services.satellite_priorities_service import SatellitePrioritiesService
@@ -14,7 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 class SatellitePrioritiesView(APIView):
-    """GET /api/v1/satellites/priorities/[?satellite=<uuid>]
+    """GET /api/v1/satellites/priorities/[?satellite=<uuid>|?mine=true]
+
+    `mine=true` resolves the satellite linked to the logged-in user (404 when the user has none).
 
     200: {
       "statistics": {to_send, to_pick_up, in_confection, received, total},
@@ -35,8 +38,17 @@ class SatellitePrioritiesView(APIView):
         query = PrioritiesQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
 
+        satellite_uuid = query.validated_data.get("satellite")
+        if query.validated_data["mine"]:
+            satellite_uuid = SatelliteRepository.get_uuid_by_user(request.user.id)
+            if satellite_uuid is None:
+                return error_response(
+                    "Tu usuario no está asociado a un satélite.",
+                    status_code=status.HTTP_404_NOT_FOUND, code="not_found",
+                )
+
         try:
-            data = SatellitePrioritiesService.get_priorities(query.validated_data.get("satellite"))
+            data = SatellitePrioritiesService.get_priorities(satellite_uuid)
         except SatelliteNotFoundError:
             return error_response(
                 "Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found",

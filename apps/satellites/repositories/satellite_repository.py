@@ -45,3 +45,13 @@ class SatelliteRepository:
                 f"FROM {table} WHERE is_satellite = 1"
             )
             return {row[0]: uuid.UUID(str(row[1])) for row in cursor.fetchall()}
+
+    @staticmethod
+    def get_uuid_by_user(user_id):
+        """Public UUID of the satellite linked to a login account; None when the user is not a satellite."""
+        local_id = (
+            EmployeeLocal.objects.filter(is_satellite=True, is_deleted=False, user_link__auth_user_id=user_id)
+            .values_list("id", flat=True)
+            .first()
+        )
+        return SatelliteRepository.get_uuid_by_local_id().get(local_id) if local_id else None
