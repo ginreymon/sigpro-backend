@@ -17,14 +17,12 @@ EMPTY_STATISTICS = {"to_send": 0, "to_pick_up": 0, "in_confection": 0, "received
 class SatellitePrioritiesService:
 
     @staticmethod
-    def get_priorities(satellite_uuid=None, repository=SatelliteRepository, list_repository=PriorityListRepository,
-                       only_inputs_sent=False):
+    def get_priorities(satellite_uuid=None, repository=SatelliteRepository, list_repository=PriorityListRepository):
         """Satellites with their statistics and open production orders.
 
         The SQL procedure owns the business rules; this only swaps the internal numeric
         `satellite_id` for its public UUID (one extra query, no N+1) and adds a display name.
         `satellite_uuid` optionally restricts the result to one satellite.
-        `only_inputs_sent` keeps just the OPs whose supplies were already sent (the satellite's own view).
         """
         uuid_by_id = repository.get_uuid_by_local_id()
 
@@ -45,10 +43,6 @@ class SatellitePrioritiesService:
                 logger.warning("Satellite without public UUID skipped in priorities response")
                 continue
             public = SatellitePrioritiesService._to_public(item, public_id, saved_by_satellite.get(satellite_id))
-            if only_inputs_sent:
-                public["production_orders"] = [
-                    o for o in public["production_orders"] if (o.get("priority") or {}).get("inputs_sent_at")
-                ]
             satellites.append(public)
 
         return {
