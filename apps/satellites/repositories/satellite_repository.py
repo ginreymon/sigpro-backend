@@ -1,3 +1,4 @@
+import json
 import uuid
 
 from django.db import connection
@@ -27,6 +28,18 @@ class SatelliteRepository:
             "sp_detalle_op_produccion_satellite_json",
             [tipo_docto, consec_docto, id_plan, satellite_local_id],
         )
+
+    @staticmethod
+    def get_color_rows_by_op(ops):
+        """colorRows of many OPs in one call (sp_filas_color_ops_satellite_json, the same source as the OP detail).
+
+        `ops` is [(satellite_local_id, doc_type, doc_number)]. Returns {(satellite_local_id, doc_type, doc_number):
+        colorRows}; empty when `ops` is empty or the procedure returns nothing."""
+        if not ops:
+            return {}
+        payload = json.dumps([{"satellite_id": s, "op_type": t, "op_number": n} for s, t, n in ops])
+        rows = exec_json_procedure("sp_filas_color_ops_satellite_json", [payload]) or []
+        return {(r["satellite_id"], r["op_type"], r["op_number"]): r.get("colorRows") or [] for r in rows}
 
     @staticmethod
     def get_uuid_by_local_id() -> dict:

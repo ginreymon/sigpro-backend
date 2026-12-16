@@ -22,7 +22,8 @@ class SatellitePrioritiesService:
 
         The SQL procedure owns the business rules; this only swaps the internal numeric
         `satellite_id` for its public UUID (one extra query, no N+1) and adds a display name.
-        `satellite_uuid` optionally restricts the result to one satellite.
+        `satellite_uuid` optionally restricts the result to one satellite; in that case every OP also carries
+        its `colorRows` (same shape as the OP detail), fetched for all the OPs in one query.
         """
         uuid_by_id = repository.get_uuid_by_local_id()
 
@@ -35,6 +36,12 @@ class SatellitePrioritiesService:
         data = repository.get_priorities_json(local_id) or {}
         saved_by_satellite = list_repository.get_saved_by_satellite([local_id] if local_id else None)
 
+        color_rows = {}
+        if local_id is not None:
+            ops = [(local_id, (o.get("document_type") or "").strip(), o.get("document_number"))
+                   for s in data.get("satellites", []) for o in s.get("production_orders") or []]
+            color_rows = repository.get_color_rows_by_op(ops)
+
         satellites = []
         for item in data.get("satellites", []):
             satellite_id = item.pop("satellite_id", None)
@@ -43,6 +50,10 @@ class SatellitePrioritiesService:
                 logger.warning("Satellite without public UUID skipped in priorities response")
                 continue
             public = SatellitePrioritiesService._to_public(item, public_id, saved_by_satellite.get(satellite_id))
+            if local_id is not None:
+                for o in public["production_orders"]:
+                    key = (satellite_id, (o.get("document_type") or "").strip(), o.get("document_number"))
+                    o["colorRows"] = color_rows.get(key, [])
             satellites.append(public)
 
         return {

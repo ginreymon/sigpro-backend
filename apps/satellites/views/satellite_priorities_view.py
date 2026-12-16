@@ -19,6 +19,7 @@ class SatellitePrioritiesView(APIView):
 
     `mine=true` resolves the satellite linked to the logged-in user (404 when the user has none) and returns only
     that satellite's OPs, whether or not their supplies were sent (`priority.inputs_sent_at` is not filtered on).
+    With `satellite` or `mine`, each OP also has `colorRows` (same contract as the satellite OP detail).
 
     200: {
       "statistics": {to_send, to_pick_up, in_confection, received, total},
@@ -28,7 +29,7 @@ class SatellitePrioritiesView(APIView):
         "production_orders": [{op_rowid, document_id, document_type, document_number,
           created_at, status, reference, reference_rowid, destination,
           destination_master_rowid, destination_master_id, destination_note,
-          selectionMode ("COLOR"|"SIZE"|"SKU"|null), priority}]
+          selectionMode ("COLOR"|"SIZE"|"SKU"|null), priority, colorRows?}]
       }]
     }
     400: invalid `satellite` UUID. 404: unknown satellite. 503: database failure.
