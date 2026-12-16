@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 class SatellitePrioritiesView(APIView):
     """GET /api/v1/satellites/priorities/[?satellite=<uuid>|?mine=true]
 
-    `mine=true` resolves the satellite linked to the logged-in user (404 when the user has none).
+    `mine=true` resolves the satellite linked to the logged-in user (404 when the user has none) and lists only
+    the OPs whose supplies were already sent (`priority.inputs_sent_at` set).
 
     200: {
       "statistics": {to_send, to_pick_up, in_confection, received, total},
@@ -39,7 +40,9 @@ class SatellitePrioritiesView(APIView):
         query.is_valid(raise_exception=True)
 
         satellite_uuid = query.validated_data.get("satellite")
+        extra = {}
         if query.validated_data["mine"]:
+            extra["only_inputs_sent"] = True
             satellite_uuid = SatelliteRepository.get_uuid_by_user(request.user.id)
             if satellite_uuid is None:
                 return error_response(
@@ -48,7 +51,7 @@ class SatellitePrioritiesView(APIView):
                 )
 
         try:
-            data = SatellitePrioritiesService.get_priorities(satellite_uuid)
+            data = SatellitePrioritiesService.get_priorities(satellite_uuid, **extra)
         except SatelliteNotFoundError:
             return error_response(
                 "Satélite no encontrado.", status_code=status.HTTP_404_NOT_FOUND, code="not_found",
