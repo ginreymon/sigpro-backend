@@ -3,7 +3,7 @@ from django.urls import path
 from .views.satellite_order_detail_view import SatelliteOrderDetailView
 from .views.satellite_priorities_view import SatellitePrioritiesView
 from .views.satellite_priority_orders_view import (
-    SatelliteInputsSentView, SatellitePriorityOrdersView, SatellitePriorityPublishView,
+    SatelliteInputsSentView, SatellitePickupDaysView, SatellitePriorityOrdersView, SatellitePriorityPublishView,
 )
 
 urlpatterns = [
@@ -20,5 +20,6 @@ urlpatterns = [
         SatelliteInputsSentView.as_view(),
         name="satellite-priority-inputs-sent",
     ),
+    path("priorities/<uuid:satellite_uuid>/pickup-days/", SatellitePickupDaysView.as_view(), name="satellite-pickup-days"),
     path("priorities/<uuid:satellite_uuid>/publish/", SatellitePriorityPublishView.as_view(), name="satellite-priority-publish"),
 ]

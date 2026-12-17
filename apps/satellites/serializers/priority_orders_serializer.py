@@ -29,6 +29,12 @@ class PrioritySkuSelectionSerializer(serializers.Serializer):
         return value
 
 
+class PickupDaysSerializer(serializers.Serializer):
+    """Body of PUT /satellites/priorities/<uuid>/pickup-days/."""
+
+    pickup_weekdays = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=5), allow_empty=True)
+
+
 class PriorityOrdersSaveSerializer(serializers.Serializer):
     """Body of PUT /satellites/priorities/<uuid>/orders/."""
 

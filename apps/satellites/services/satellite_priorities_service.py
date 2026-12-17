@@ -3,6 +3,7 @@ import logging
 
 from django.db import transaction
 
+from apps.satellites.services.pickup_day_service import set_pickup_weekdays
 from apps.satellites.repositories.priority_list_repository import PriorityListRepository
 from apps.satellites.repositories.satellite_repository import SatelliteRepository
 from apps.satellites.services.exceptions import (
@@ -120,6 +121,16 @@ class SatellitePrioritiesService:
         return result
 
     @staticmethod
+    def set_pickup_days(satellite_uuid, weekdays, user, repository=SatelliteRepository):
+        """Replaces the weekly pickup days of a satellite; returns the saved, sorted days."""
+        satellite_id = next((i for i, u in repository.get_uuid_by_local_id().items() if u == satellite_uuid), None)
+        if satellite_id is None:
+            raise SatelliteNotFoundError(str(satellite_uuid))
+        days = sorted(set(weekdays))
+        set_pickup_weekdays(satellite_id, days, user)
+        return {"pickup_weekdays": days}
+
+    @staticmethod
     def mark_inputs_sent(satellite_uuid, op_rowid, user, repository=SatelliteRepository,
                          list_repository=PriorityListRepository):
         """Marks the OP's inputs as sent to the satellite; idempotent. Returns {"op_rowid", "inputs_sent"}."""
@@ -184,6 +195,7 @@ class SatellitePrioritiesService:
             "is_active": item.get("is_active"),
             "pickup_day_name": item.get("pickup_day_name"),
             "pickup_day": item.get("pickup_day") or 0,
+            "pickup_weekdays": item.get("pickup_weekdays") or [],
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
             "priority_version": saved["version"],
             "published_version": saved["published_version"],

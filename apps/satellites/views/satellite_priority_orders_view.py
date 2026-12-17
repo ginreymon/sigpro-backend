@@ -5,7 +5,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.satellites.serializers.priority_orders_serializer import PriorityOrdersSaveSerializer
+from apps.satellites.serializers.priority_orders_serializer import PickupDaysSerializer, PriorityOrdersSaveSerializer
 from apps.satellites.services.exceptions import (
     PriorityConflictError, PriorityOrderNotFoundError, SatelliteNotFoundError,
 )
@@ -61,6 +61,24 @@ class SatellitePriorityOrdersView(APIView):
             SatellitePrioritiesService.save_orders,
             satellite_uuid, body.validated_data["version"], body.validated_data["order"], request.user,
             body.validated_data.get("inputs_sent_op_rowid"), body.validated_data.get("skus"),
+        )
+
+
+class SatellitePickupDaysView(APIView):
+    """PUT /api/v1/satellites/priorities/<uuid>/pickup-days/  {pickup_weekdays: [1..5]}
+
+    Replaces the satellite's weekly pickup days (1 = Monday .. 5 = Friday; empty list clears them).
+    200: {pickup_weekdays}. 400: invalid body. 404: unknown satellite. 503: database failure.
+    """
+
+    write_options = (opt.SATELLITE_PRIORITIES,)
+
+    def put(self, request, satellite_uuid):
+        body = PickupDaysSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return _run(
+            SatellitePrioritiesService.set_pickup_days,
+            satellite_uuid, body.validated_data["pickup_weekdays"], request.user,
         )
 
 
