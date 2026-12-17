@@ -182,6 +182,8 @@ class SatellitePrioritiesService:
             "name": name,
             "nit": (item.get("destination_nit") or "").strip() or None,
             "is_active": item.get("is_active"),
+            "pickup_day_name": item.get("pickup_day_name"),
+            "pickup_day": item.get("pickup_day") or 0,
             "statistics": item.get("statistics") or dict(EMPTY_STATISTICS),
             "priority_version": saved["version"],
             "published_version": saved["published_version"],
