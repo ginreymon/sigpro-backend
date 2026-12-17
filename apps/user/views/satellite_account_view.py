@@ -14,7 +14,11 @@ class SatelliteAccountViewSet(UserViewSet):
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     def get_queryset(self):
-        return super().get_queryset().filter(employee_link__employee_local__is_satellite=True)
+        return (
+            super().get_queryset()
+            .filter(employee_link__employee_local__is_satellite=True)
+            .prefetch_related("employee_link__employee_local__pickup_days")
+        )
 
     def get_serializer_class(self):
         return SatelliteRegisterSerializer if self.action == "create" else SatelliteUpdateSerializer
