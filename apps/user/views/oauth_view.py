@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth.models import update_last_login
 from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
@@ -72,6 +73,7 @@ def oauth_callback(request, provider):
 
     # Same refresh cookie as the password login. The page then calls token/refresh to get
     # the access token, so no token ever travels in a URL.
+    update_last_login(None, user)  # only a successful OAuth login reaches this point
     response = _back_to_login(oauth="ok")
     _set_refresh_cookie(response, str(build_refresh_token(user)))
     get_token(request._request)  # makes the CSRF middleware set the csrftoken cookie

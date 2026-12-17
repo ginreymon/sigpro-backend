@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny,IsAuthenticated
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import update_last_login
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from django.utils.crypto import get_random_string
@@ -149,6 +150,8 @@ class AuthViewSet(viewsets.ViewSet):
         }
 
     def _issue_tokens(self, request, user):
+        # Reached only after a completed login (password, or email OTP); never on token refresh.
+        update_last_login(None, user)
         refresh = build_refresh_token(user)
 
         # DUAL MODE: the refresh token is also returned in the body for clients that still
